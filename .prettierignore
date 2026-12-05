@@ -1,0 +1,6 @@
+.next
+node_modules
+package-lock.json
+research/sources.csv
+research/data
+src/components/ui

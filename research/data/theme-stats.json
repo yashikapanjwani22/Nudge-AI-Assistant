@@ -1,0 +1,359 @@
+{
+  "generatedFrom": "research/scripts/build-sources.mjs",
+  "totalSources": 104,
+  "platforms": 10,
+  "platformCounts": {
+    "Hacker News": 49,
+    "LinkedIn": 16,
+    "Freelancers Union blog": 9,
+    "Alignable forum": 2,
+    "DEV Community": 8,
+    "Survey / report": 10,
+    "Product Hunt": 1,
+    "Trustpilot (review)": 4,
+    "Creative Boom": 2,
+    "Fstoppers": 3
+  },
+  "vendorAuthored": 17,
+  "wtp": {
+    "yes": [
+      "S005",
+      "S020",
+      "S028",
+      "S029",
+      "S030",
+      "S037",
+      "S072"
+    ],
+    "no": 38,
+    "unclear": 59
+  },
+  "themes": [
+    {
+      "tag": "CASHFLOW",
+      "count": 25,
+      "avgSeverity": 3.72,
+      "score": 93,
+      "platforms": 6,
+      "evidence": "High",
+      "ids": [
+        "S008",
+        "S011",
+        "S014",
+        "S023",
+        "S025",
+        "S039",
+        "S048",
+        "S050",
+        "S053",
+        "S054",
+        "S061",
+        "S066",
+        "S069",
+        "S071",
+        "S073",
+        "S076",
+        "S085",
+        "S086",
+        "S089",
+        "S090",
+        "S091",
+        "S092",
+        "S093",
+        "S094",
+        "S102"
+      ]
+    },
+    {
+      "tag": "CHASE_TIME",
+      "count": 18,
+      "avgSeverity": 3.61,
+      "score": 65,
+      "platforms": 6,
+      "evidence": "High",
+      "ids": [
+        "S001",
+        "S013",
+        "S018",
+        "S020",
+        "S026",
+        "S036",
+        "S039",
+        "S047",
+        "S051",
+        "S056",
+        "S058",
+        "S064",
+        "S067",
+        "S073",
+        "S075",
+        "S080",
+        "S082",
+        "S087"
+      ]
+    },
+    {
+      "tag": "EMOTIONAL_COST",
+      "count": 15,
+      "avgSeverity": 3.73,
+      "score": 56,
+      "platforms": 6,
+      "evidence": "High",
+      "ids": [
+        "S001",
+        "S019",
+        "S036",
+        "S040",
+        "S044",
+        "S047",
+        "S055",
+        "S059",
+        "S075",
+        "S077",
+        "S078",
+        "S080",
+        "S088",
+        "S102",
+        "S104"
+      ]
+    },
+    {
+      "tag": "ESCALATION",
+      "count": 13,
+      "avgSeverity": 3.15,
+      "score": 41,
+      "platforms": 4,
+      "evidence": "Medium",
+      "ids": [
+        "S008",
+        "S009",
+        "S012",
+        "S013",
+        "S016",
+        "S021",
+        "S022",
+        "S028",
+        "S045",
+        "S054",
+        "S064",
+        "S072",
+        "S103"
+      ]
+    },
+    {
+      "tag": "PREVENTION",
+      "count": 21,
+      "avgSeverity": 1.38,
+      "score": 29,
+      "platforms": 4,
+      "evidence": "High",
+      "ids": [
+        "S003",
+        "S004",
+        "S005",
+        "S006",
+        "S007",
+        "S010",
+        "S015",
+        "S016",
+        "S017",
+        "S024",
+        "S027",
+        "S037",
+        "S038",
+        "S041",
+        "S046",
+        "S052",
+        "S060",
+        "S065",
+        "S068",
+        "S074",
+        "S083"
+      ]
+    },
+    {
+      "tag": "GHOSTED",
+      "count": 6,
+      "avgSeverity": 4.17,
+      "score": 25,
+      "platforms": 2,
+      "evidence": "Medium",
+      "ids": [
+        "S001",
+        "S009",
+        "S021",
+        "S025",
+        "S053",
+        "S057"
+      ]
+    },
+    {
+      "tag": "NO_SYSTEM",
+      "count": 9,
+      "avgSeverity": 2.78,
+      "score": 25,
+      "platforms": 4,
+      "evidence": "Medium",
+      "ids": [
+        "S019",
+        "S022",
+        "S026",
+        "S029",
+        "S067",
+        "S079",
+        "S081",
+        "S084",
+        "S095"
+      ]
+    },
+    {
+      "tag": "LONG_TERMS",
+      "count": 8,
+      "avgSeverity": 3,
+      "score": 24,
+      "platforms": 6,
+      "evidence": "Medium",
+      "ids": [
+        "S014",
+        "S048",
+        "S049",
+        "S063",
+        "S066",
+        "S076",
+        "S084",
+        "S086"
+      ]
+    },
+    {
+      "tag": "WRITE_OFF",
+      "count": 6,
+      "avgSeverity": 3.83,
+      "score": 23,
+      "platforms": 5,
+      "evidence": "Medium",
+      "ids": [
+        "S011",
+        "S058",
+        "S061",
+        "S069",
+        "S095",
+        "S103"
+      ]
+    },
+    {
+      "tag": "TOOL_GAP",
+      "count": 9,
+      "avgSeverity": 2.22,
+      "score": 20,
+      "platforms": 3,
+      "evidence": "Medium",
+      "ids": [
+        "S031",
+        "S033",
+        "S034",
+        "S035",
+        "S096",
+        "S097",
+        "S098",
+        "S099",
+        "S101"
+      ]
+    },
+    {
+      "tag": "AUTOMATION_WANTED",
+      "count": 7,
+      "avgSeverity": 2.57,
+      "score": 18,
+      "platforms": 3,
+      "evidence": "Medium",
+      "ids": [
+        "S020",
+        "S029",
+        "S040",
+        "S042",
+        "S043",
+        "S082",
+        "S100"
+      ]
+    },
+    {
+      "tag": "DROP_CLIENT",
+      "count": 4,
+      "avgSeverity": 2.75,
+      "score": 11,
+      "platforms": 2,
+      "evidence": "Low",
+      "ids": [
+        "S002",
+        "S045",
+        "S055",
+        "S056"
+      ]
+    },
+    {
+      "tag": "RELATIONSHIP",
+      "count": 4,
+      "avgSeverity": 2.75,
+      "score": 11,
+      "platforms": 4,
+      "evidence": "Low",
+      "ids": [
+        "S038",
+        "S060",
+        "S077",
+        "S104"
+      ]
+    },
+    {
+      "tag": "TOOLS_IN_USE",
+      "count": 3,
+      "avgSeverity": 2.33,
+      "score": 7,
+      "platforms": 3,
+      "evidence": "Low",
+      "ids": [
+        "S030",
+        "S087",
+        "S100"
+      ]
+    },
+    {
+      "tag": "NORMALIZED",
+      "count": 3,
+      "avgSeverity": 2.33,
+      "score": 7,
+      "platforms": 2,
+      "evidence": "Low",
+      "ids": [
+        "S063",
+        "S070",
+        "S071"
+      ]
+    },
+    {
+      "tag": "REMINDER_WORKS",
+      "count": 2,
+      "avgSeverity": 2.5,
+      "score": 5,
+      "platforms": 1,
+      "evidence": "Low",
+      "ids": [
+        "S078",
+        "S081"
+      ]
+    },
+    {
+      "tag": "NOT_A_PROBLEM",
+      "count": 3,
+      "avgSeverity": 1,
+      "score": 3,
+      "platforms": 2,
+      "evidence": "Low",
+      "ids": [
+        "S032",
+        "S033",
+        "S062"
+      ]
+    }
+  ]
+}

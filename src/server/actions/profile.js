@@ -1,0 +1,101 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { refresh } from 'next/cache';
+import { requireOnboardedUser, requireUser } from '@/server/auth';
+import { formDataToObject, onboardingSchema, settingsSchema, toFormError } from '@/lib/validation';
+
+const GENERIC_ERROR = 'Something went wrong on our side. Please try again.';
+
+/**
+ * Auto-send needs a connected Gmail (also a DB constraint). Returns a field error or null.
+ * @param {'review'|'auto'} mode
+ * @param {{ gmail_connected: boolean }} profile
+ */
+function approvalModeError(mode, profile) {
+  return mode === 'auto' && !profile.gmail_connected
+    ? {
+        ok: false,
+        message: 'Connect Gmail first to turn on auto-send.',
+        fieldErrors: { approvalMode: ['Connect Gmail first to turn on auto-send.'] },
+      }
+    : null;
+}
+
+/**
+ * F2 – finish onboarding.
+ * @param {import('@/lib/validation').FormState} _prev
+ * @param {FormData} formData
+ * @returns {Promise<import('@/lib/validation').FormState>}
+ */
+export async function completeOnboardingAction(_prev, formData) {
+  const { supabase, profile } = await requireUser();
+  if (profile.onboarded_at) redirect('/dashboard');
+
+  const values = formDataToObject(formData);
+  const parsed = onboardingSchema.safeParse(values);
+  if (!parsed.success) return toFormError(parsed.error, values);
+  const v = parsed.data;
+
+  const modeError = approvalModeError(v.approvalMode, profile);
+  if (modeError) return { ...modeError, values };
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      full_name: v.fullName,
+      business_name: v.businessName ?? null,
+      timezone: v.timeZone,
+      default_tone: v.defaultTone,
+      approval_mode: v.approvalMode,
+      baseline_invoices_per_month: v.baselineInvoicesPerMonth,
+      baseline_days_late: v.baselineDaysLate,
+      current_invoice_tool: v.currentInvoiceTool,
+      onboarded_at: new Date().toISOString(),
+    })
+    .eq('id', profile.id);
+  if (error) {
+    console.error('[completeOnboardingAction]', error);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+  redirect('/dashboard?welcome=1');
+}
+
+/**
+ * Settings → profile and reminder defaults.
+ * @param {import('@/lib/validation').FormState} _prev
+ * @param {FormData} formData
+ * @returns {Promise<import('@/lib/validation').FormState>}
+ */
+export async function updateSettingsAction(_prev, formData) {
+  const { supabase, profile } = await requireOnboardedUser();
+
+  const values = formDataToObject(formData);
+  const parsed = settingsSchema.safeParse(values);
+  if (!parsed.success) return toFormError(parsed.error, values);
+  const v = parsed.data;
+
+  const modeError = approvalModeError(v.approvalMode, profile);
+  if (modeError) return { ...modeError, values };
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      full_name: v.fullName,
+      business_name: v.businessName ?? null,
+      timezone: v.timeZone,
+      default_tone: v.defaultTone,
+      approval_mode: v.approvalMode,
+      reminder_offsets: v.reminderOffsets,
+      heads_up_enabled: v.headsUpEnabled,
+      allow_pause_mention: v.allowPauseMention,
+      allow_late_fee_mention: v.allowLateFeeMention,
+    })
+    .eq('id', profile.id);
+  if (error) {
+    console.error('[updateSettingsAction]', error);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+  refresh();
+  return { ok: true, message: 'Settings saved. New invoices will use them.' };
+}
