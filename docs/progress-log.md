@@ -173,3 +173,21 @@
 **Known risk:** Brevo flags the `@gmail.com` sender as non-compliant with the Gmail/Yahoo bulk-sender rules (no DKIM/DMARC alignment on a freemail domain), so digests may land in Spam. Fix before launch: a sender on a domain we control, authenticated in Brevo.
 
 **Deviations:** demo reminders now become `pending_approval` (instead of being skipped) so the demo shows the approval step. They are still never emailed and never counted in a digest.
+
+## Deployment (2026-12-06)
+
+**Done**
+
+- **Vercel (Hobby, free):** project `nudge-ai-assistant`, imported from GitHub `main`. The 16 env vars were pasted by the user; `NEXT_PUBLIC_APP_URL=https://nudge-ai-assistant.vercel.app`, `NEXT_PUBLIC_APP_ENV=production`. Live at https://nudge-ai-assistant.vercel.app.
+- **Supabase Auth:** Site URL set to the live address. Redirect allow-list holds `https://nudge-ai-assistant.vercel.app/**` and `http://localhost:3000/**`.
+- **Google OAuth client:** added the redirect URI `https://nudge-ai-assistant.vercel.app/api/gmail/callback` (the Supabase and localhost URIs are kept).
+- **GitHub Actions secrets:** the user added `APP_URL` and `CRON_SECRET`.
+
+**Verified**
+
+- `/` and `/login` → 200. `/dashboard` while signed out → 307 to login. `/api/gmail/connect` while signed out → 307. Cron endpoint without the secret → 401.
+- "Process reminders (hourly)" run #14 (manual) called the live endpoint → HTTP 200 `{"ok":true,"claimed":0,…,"digests":0}`. The earlier scheduled runs (#1–13) only passed because they skipped while the secrets were missing.
+
+- Google sign-in on the live domain works (the user signed in in the browser pane). The dashboard loads with the user's invoices and DEMO DATA, and Settings shows Gmail as connected.
+
+**Not yet verified:** a fresh Gmail connect through the live callback. The existing connection was made on localhost and works on the live site because both use the same database.
