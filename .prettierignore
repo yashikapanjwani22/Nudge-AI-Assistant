@@ -4,3 +4,4 @@ package-lock.json
 research/sources.csv
 research/data
 src/components/ui
+docs/ai-eval.md

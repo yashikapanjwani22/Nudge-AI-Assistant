@@ -1,13 +1,15 @@
 import { ReminderStatusBadge } from '@/components/invoices/status-badge';
 import { STEP_LABELS, TONE_LABELS } from '@/lib/reminders/labels';
 import { cn } from '@/lib/utils';
+import { ReminderDraft } from './reminder-draft';
+import { ReminderSendActions } from './reminder-send-actions';
 
 /**
- * Reminder sequence for one invoice. Drafts are read-only here in Stage 4;
- * editing, tone regeneration and approve/send arrive with the AI and sending stages.
- * @param {{ reminders: Array<{ id: string, step: number, status: string, channel: string | null, scheduled_for: string, sent_at: string | null, subject: string, body: string, tone: string, ai_generated: boolean, error: string | null }>, timeZone: string }} props
+ * Reminder sequence for one invoice. Drafts that haven't gone out can be rewritten
+ * in another tone or edited; sent and cancelled ones are read-only.
+ * @param {{ reminders: Array<{ id: string, step: number, status: string, channel: string | null, scheduled_for: string, sent_at: string | null, subject: string, body: string, tone: 'friendly' | 'balanced' | 'firm', ai_generated: boolean, edited: boolean, error: string | null }>, timeZone: string, client: { name: string, email: string }, gmailConnected: boolean, isDemo: boolean }} props
  */
-export function ReminderTimeline({ reminders, timeZone }) {
+export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, isDemo }) {
   const when = (iso) =>
     new Intl.DateTimeFormat('en', {
       timeZone,
@@ -53,14 +55,26 @@ export function ReminderTimeline({ reminders, timeZone }) {
               <summary className="hover:bg-muted/40 cursor-pointer list-none rounded-lg px-3 py-2 text-sm">
                 <span className="font-medium">{r.subject}</span>
                 <span className="text-muted-foreground ml-2 text-xs">
-                  {TONE_LABELS[r.tone]} · {r.ai_generated ? 'AI draft' : 'Template'} ·{' '}
-                  <span className="group-open:hidden">show email</span>
+                  {TONE_LABELS[r.tone]} · {r.ai_generated ? 'AI draft' : 'Template'}
+                  {r.edited && ' · edited by you'} · <span className="group-open:hidden">show email</span>
                   <span className="hidden group-open:inline">hide</span>
                 </span>
               </summary>
-              <pre className="text-foreground/90 border-t px-3 py-3 font-sans text-sm whitespace-pre-wrap">
-                {r.body}
-              </pre>
+              {open ? (
+                <>
+                  <ReminderDraft reminder={r} />
+                  <ReminderSendActions
+                    reminder={r}
+                    client={client}
+                    gmailConnected={gmailConnected}
+                    isDemo={isDemo}
+                  />
+                </>
+              ) : (
+                <pre className="text-foreground/90 border-t px-3 py-3 font-sans text-sm whitespace-pre-wrap">
+                  {r.body}
+                </pre>
+              )}
             </details>
             {r.error && <p className="text-destructive mt-1 text-xs">{r.error}</p>}
           </li>

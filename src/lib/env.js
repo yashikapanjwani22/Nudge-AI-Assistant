@@ -29,7 +29,7 @@ const serverSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   LLM_PROVIDER: z.enum(['gemini', 'groq']).default('gemini'),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default('llama-3.3-70b-versatile'),
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -55,7 +55,9 @@ let cachedServerEnv;
 export function serverEnv() {
   if (typeof window !== 'undefined') throw new Error('serverEnv() called in the browser');
   if (!cachedServerEnv) {
-    const parsed = serverSchema.safeParse(process.env);
+    // Blank `KEY=` lines (unconfigured integrations) count as unset, not as invalid values.
+    const raw = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ''));
+    const parsed = serverSchema.safeParse(raw);
     if (!parsed.success) {
       const keys = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
       throw new Error(`Invalid server environment – ${keys}`);

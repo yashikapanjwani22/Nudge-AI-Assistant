@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { requireOnboardedUser, requireUser } from '@/server/auth';
+import { disconnectGmail } from '@/server/services/gmail-account';
 import { formDataToObject, onboardingSchema, settingsSchema, toFormError } from '@/lib/validation';
 
 const GENERIC_ERROR = 'Something went wrong on our side. Please try again.';
@@ -98,4 +99,21 @@ export async function updateSettingsAction(_prev, formData) {
   }
   refresh();
   return { ok: true, message: 'Settings saved. New invoices will use them.' };
+}
+
+/**
+ * F3 – disconnect Gmail: revokes the grant at Google, deletes the token and switches
+ * back to Review mode (manual sending keeps working).
+ * @returns {Promise<{ ok: boolean, message?: string }>}
+ */
+export async function disconnectGmailAction() {
+  const { profile } = await requireOnboardedUser();
+  try {
+    await disconnectGmail(profile.id);
+  } catch (error) {
+    console.error('[disconnectGmailAction]', error);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+  refresh();
+  return { ok: true };
 }

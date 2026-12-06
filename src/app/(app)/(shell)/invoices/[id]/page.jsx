@@ -88,7 +88,13 @@ async function InvoiceDetail({ params, searchParams }) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Reminder sequence</h2>
-        <ReminderTimeline reminders={inv.reminders} timeZone={profile.timezone} />
+        <ReminderTimeline
+          reminders={inv.reminders}
+          timeZone={profile.timezone}
+          client={inv.client}
+          gmailConnected={profile.gmail_connected}
+          isDemo={inv.isDemo}
+        />
       </section>
     </div>
   );

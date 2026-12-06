@@ -46,7 +46,7 @@ The language comes from the research: "just checking in" (S001, S047), "needy, a
 ## Daily digest (Brevo)
 
 - Subject: "{n} payment reminder(s) ready for your OK"
-- Body: "Morning! These reminders are due today: {list}. Review them in one click → {link}"
+- Body: "Hi {first name}, these reminders are waiting for your OK: {list}. Review them in one click → {link}"
 
 ## Errors
 

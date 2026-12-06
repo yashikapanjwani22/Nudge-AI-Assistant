@@ -123,6 +123,41 @@ export const nudgeHelpedSchema = z.object({
   helped: z.boolean(),
 });
 
+/** Uploaded PDFs live at `{userId}/{uuid}.pdf` in the private `invoices` bucket. */
+export const PDF_MAX_BYTES = 5 * 1024 * 1024; // matches the bucket's file_size_limit
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const pdfPathField = z.string().regex(new RegExp(`^${UUID}/${UUID}\\.pdf$`), 'Invalid file');
+
+/** Optional extras the invoice form sends when it was prefilled from a PDF. */
+export const pdfMetaSchema = z.object({
+  pdfPath: z.preprocess((v) => (v === '' ? undefined : v), pdfPathField.optional()),
+  extractionConfidence: z.preprocess(
+    (v) => {
+      if (typeof v !== 'string' || !v) return undefined;
+      try {
+        return JSON.parse(v);
+      } catch {
+        return null; // → validation error
+      }
+    },
+    z.record(z.string().max(40), z.number().min(0).max(1)).optional(),
+  ),
+});
+
+/** Draft edits from the reminder editor. */
+export const reminderEditSchema = z.object({
+  reminderId: z.uuid(),
+  subject: z.string().trim().min(1, 'Add a subject').max(200),
+  body: z.string().trim().min(1, 'The email can’t be empty').max(5000),
+});
+
+export const reminderIdSchema = z.uuid();
+
+export const reminderRegenerateSchema = z.object({
+  reminderId: z.uuid(),
+  tone: z.enum(TONES),
+});
+
 /**
  * Reads a FormData into a plain object. Keys ending in [] become arrays.
  * @param {FormData} formData

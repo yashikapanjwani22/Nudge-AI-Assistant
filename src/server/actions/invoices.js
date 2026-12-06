@@ -12,8 +12,11 @@ import {
   invoiceSchema,
   markPaidSchema,
   nudgeHelpedSchema,
+  pdfMetaSchema,
+  pdfPathField,
   toFormError,
 } from '@/lib/validation';
+import { extractInvoice } from '@/lib/llm/extract-invoice';
 
 const GENERIC_ERROR = 'Something went wrong on our side. Your data is safe. Please try again.';
 
@@ -29,10 +32,21 @@ export async function createInvoiceAction(_prev, formData) {
   const values = formDataToObject(formData);
   const parsed = invoiceSchema.safeParse(values);
   if (!parsed.success) return toFormError(parsed.error, values);
+  const meta = pdfMetaSchema.safeParse(values);
+  // A path outside the user's own folder is never legitimate (RLS would also block reading it).
+  if (!meta.success || (meta.data.pdfPath && !meta.data.pdfPath.startsWith(`${profile.id}/`))) {
+    return { ok: false, message: GENERIC_ERROR, values };
+  }
+  const { pdfPath, extractionConfidence } = meta.data;
 
   let invoiceId;
   try {
-    ({ invoiceId } = await createInvoiceWithReminders(supabase, profile, parsed.data, { source: 'manual' }));
+    ({ invoiceId } = await createInvoiceWithReminders(
+      supabase,
+      profile,
+      parsed.data,
+      pdfPath ? { source: 'pdf', pdfPath, extractionConfidence } : { source: 'manual' },
+    ));
   } catch (error) {
     console.error('[createInvoiceAction]', error);
     return { ok: false, message: GENERIC_ERROR, values };
@@ -109,4 +123,43 @@ export async function answerNudgeHelpedAction(input) {
 
   refresh();
   return { ok: !error };
+}
+
+/**
+ * @typedef {{ ok: true, values: Record<string, string>, confidence: Record<string, number> }
+ *   | { ok: false, message: string }} ExtractResult
+ */
+
+/**
+ * F4a – reads an invoice PDF the browser already uploaded to the user's private folder.
+ * Never throws: on any failure the user is told to type the details in instead.
+ * @param {string} pdfPath
+ * @returns {Promise<ExtractResult>}
+ */
+export async function extractInvoiceAction(pdfPath) {
+  const { supabase, profile } = await requireOnboardedUser();
+  const path = pdfPathField.safeParse(pdfPath);
+  if (!path.success || !path.data.startsWith(`${profile.id}/`))
+    return { ok: false, message: 'Invalid file.' };
+
+  // Downloaded with the user's own client, so storage RLS applies too.
+  const { data: file, error } = await supabase.storage.from('invoices').download(path.data);
+  if (error) {
+    console.error('[extractInvoiceAction] download', error.message);
+    return { ok: false, message: 'We couldn’t open that file. Please try again or type the details in.' };
+  }
+
+  try {
+    const result = await extractInvoice(new Uint8Array(await file.arrayBuffer()), profile.id);
+    if ('notInvoice' in result) {
+      return {
+        ok: false,
+        message: 'That doesn’t look like an invoice. You can type the details in instead.',
+      };
+    }
+    return { ok: true, values: result.values, confidence: result.confidence };
+  } catch (e) {
+    console.error('[extractInvoiceAction]', e instanceof Error ? e.message : e);
+    return { ok: false, message: 'We couldn’t read this PDF right now. Please type the details in.' };
+  }
 }

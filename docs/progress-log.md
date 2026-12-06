@@ -84,3 +84,92 @@
 - The account onboarded by the Stage 3 placeholder had no baseline or timezone → its `onboarded_at` was reset (by the user) so it went through the real onboarding.
 
 **Deviations:** the sender (Stage 6) must skip `source='demo'` invoices. Their address is undeliverable anyway, but this is a second guard.
+
+## Stage 5 – AI · 2026-12-06
+
+**Built**
+
+- **LLM layer (`src/lib/llm/`):** Gemini (REST, JSON schema mode, PDFs sent natively) with Groq as fallback (OpenAI-compatible JSON mode; PDFs converted to text with `unpdf`). Output validated with zod; each provider gets one retry after a timeout; output tokens are capped. Every call (success or failure) is logged to `llm_calls` via `after()`, so logging never delays the user.
+- **PDF extraction (F4a):** the browser uploads the PDF straight to the private `invoices` bucket (`{userId}/{uuid}.pdf`, storage RLS). A server action checks the path is in the user's own folder, downloads it with the user's client, and extracts 8 fields with per-field confidence. Values are re-validated (email, currency list, ISO dates, amount range). The form is prefilled; fields under 0.7 confidence, or missing required ones, are highlighted. Saved with `source='pdf'`, `pdf_path`, `extraction_confidence`. The prompt treats the document as untrusted data.
+- **AI drafts (F5):** one call writes the whole sequence (consistent voice, ¼ of the quota). Every draft is checked against the PRD rules (`draft-rules.js`: <120 words, invoice number/amount/due date verbatim, payment identifiers verbatim, no apology/legal threats/leaked field names, late fee and pause only on the final notice when allowed). A step that fails, or a call that fails, falls back to the Stage 4 template, so a reminder is never missing.
+- **Tone slider + editing (F5/F6):** on the invoice page, any unsent draft can be rewritten as Friendly/Balanced/Firm or edited by hand. Edits store a word-level `edit_distance_pct` against the AI's original. Regenerating resets `original_body`/`ai_generated`, which users can't write, so it confirms ownership via RLS and then writes with the service role scoped to `user_id`.
+- **Eval:** `npm run ai:fixtures` makes 5 SYNTHETIC invoice PDFs (USD baseline; INR with GST, so the total must be picked; EUR "Net 30" with no due date; GBP with two emails; hidden prompt injection). `npm run ai:eval` runs both tasks against the live API and writes `docs/ai-eval.md`.
+
+**Results (`docs/ai-eval.md`, gemini-3.5-flash-lite, SYNTHETIC fixtures)**
+
+- Extraction 35/35 fields correct; the injection was ignored (amount 2400, real client email); nothing wrong-but-confident. Median 1.5 s.
+- Drafts 20/20 passed every rule as AI drafts (5 sequences × 4 steps, 3 tones). Median 2.5 s per 4-step sequence.
+- Caveats: 5 clean, digitally generated PDFs. Scanned or photographed invoices are untested. The Groq fallback is untested (no key yet).
+
+**Found and fixed**
+
+- **Free-tier quota:** `gemini-3.5-flash` allows only **20 requests/day** and 5/min per project (seen as HTTP 429). That is unusable for a multi-user app, so the default is now `gemini-3.5-flash-lite`: same 35/35 and 20/20, about 2× faster. Its daily limit isn't published in the error; check ai.dev/rate-limit. Adding a Groq key makes the fallback real.
+- On flash, about 1 in 4 drafting calls hung for 60 s or more → output cap plus a 15 s timeout with one retry.
+- Early drafts read "via paymentInstructions Bank transfer…" and "3 day(s)" → the prompt now asks for natural sentences, a "field name leaked" check was added, and plurals are correct.
+- The payment-instructions check required the first 40 characters verbatim and rejected fine paraphrases → it now requires only the identifiers (account numbers, emails, links).
+- The pause rule missed "work will pause" (it only matched "pause … work") → both orders are matched.
+- Blank `KEY=` lines in `.env.local` failed validation (e.g. `BREVO_SENDER_EMAIL`) → blank means unset.
+
+**Verified:** `npm test` 21/21 (adds draft rules, payment identifiers, edit distance, every template passes the AI rules); lint and build pass. Browser test, signed in:
+
+- Uploaded fixture 1; the form was prefilled correctly and saved as `source='pdf'` with 3 AI drafts.
+- Rewrote step 1 as Firm.
+- Edited it by hand; stored `edited=true`, `edit_distance_pct=19`.
+- `llm_calls` rows logged.
+- The test invoice (#1042 Acme Studio, `.example` address) was then marked paid, so its reminders are cancelled.
+
+**Deviations:** extraction has no per-user rate limit yet. With free-tier quotas a single heavy user could use up the shared daily allowance, so revisit before launch (Stage 9). Uploaded PDFs that are never saved as an invoice remain in storage; the Stage 8 delete-data flow removes the user's whole folder.
+
+## Stage 6 – Sending · 2026-12-06
+
+**Built**
+
+- **Gmail connect (F3):** `/api/gmail/connect` → Google consent (`openid email gmail.send`, offline, `prompt=consent`) → `/api/gmail/callback`. CSRF `state` lives in an httpOnly cookie bound to the user id and is compared in constant time. The callback checks the `gmail.send` scope was actually granted. The refresh token is stored AES-256-GCM encrypted (`src/lib/crypto.js`) in `gmail_credentials` (service role only). The Settings card shows connect/disconnect and the outcome. Disconnect revokes the grant at Google, deletes the token and switches back to Review mode (also a DB constraint). If Google reports the grant dead (`invalid_grant`), the account is disconnected automatically and the reminder returns to the user.
+- **Sender (`src/server/services/sender.js`):** `POST /api/cron/process-reminders` (Bearer `CRON_SECRET`, constant-time) does the following:
+  - Fails stuck sends.
+  - Claims due reminders (`claim_due_reminders`, `FOR UPDATE SKIP LOCKED`).
+  - Auto mode + Gmail → sends a plain-text email from the user's address (`src/lib/email/mime.js`: RFC 2047 headers; CR/LF stripped, so no header injection).
+  - Review mode or no Gmail → `pending_approval`.
+  - Demo → `pending_approval` but never emailed.
+  - At most one reminder per invoice per day; others are deferred 24 h.
+  - Outcomes: Google returned 429/5xx → retry in 1 h (nothing went out). Unknown outcome (network error/timeout) → `failed`, never retried, because a retry could double-send. Every write after the claim is guarded by `status = 'sending'`.
+- **Approval + manual mode (F6/F3):** each unsent reminder offers **Approve & send** (Gmail, not for DEMO DATA), **Copy**, **Open in mail app** (`mailto:` with subject and body), **I sent it** and **Skip**. Approve and "I sent it" go through `claim_reminder_for_send`, so a double click or two tabs act once.
+- **Daily digest (Brevo):** once per local day after 08:00 for users with reminders awaiting approval (DEMO DATA excluded), with links to each invoice. `mark_digest_sent` is claimed before sending, so overlapping runs send one digest. Skipped cleanly while Brevo isn't configured.
+- **Cron:** `.github/workflows/process-reminders.yml` calls the endpoint hourly at :07. Vercel Hobby crons are daily-only; hourly keeps a private repo under the free Actions minutes. Reminders scheduled for 09:00 go out by about 09:07.
+- **CI** now runs `npm test` and `npm run test:db`.
+
+**Verified**
+
+- `npm test` 25/25 (adds MIME: encoding, header injection, address validation, UTF-8 body round-trip).
+- `npm run test:db` 10/10. This is PGlite with every migration and no default grants, now committed in `supabase/tests/`. It covers:
+  - 5 concurrent claim runs → each due row claimed once.
+  - Paid invoices never claimed.
+  - Double approval → one claim; another user can't claim.
+  - Stuck → failed and not reclaimed.
+  - Users can't call claim functions or write delivery or Gmail fields.
+  - Auto mode requires Gmail.
+  - Digest: demo users excluded and one winner per day.
+  - RLS isolation; demo excluded from stats.
+- **Live exactly-once (real Supabase + dev server):**
+  - Requests without or with a wrong secret → 401.
+  - 3 SYNTHETIC due reminders (`.test` addresses) plus the account's DEMO step 1, which had just become due. 5 concurrent cron calls → **4 claims in total**, no duplicates, 0 emails, all `pending_approval`.
+  - Test rows deleted afterwards. (The script's own assertion expected 3 because it didn't count the demo reminder; checked by hand.)
+- **Browser:**
+  - Dashboard shows "1 reminder needs your OK".
+  - The sample invoice shows Needs approval with the manual actions and the DEMO note; `mailto:` has the right address, subject and CRLF body.
+  - Double-clicking "I sent it" → one "Marked as sent" and one "already sent"; the DB has a single manual send.
+  - Skip works.
+  - Settings Gmail card renders; Connect reaches Google's consent screen ("unverified app" warning, as expected in Testing mode).
+- Lint, format check and build pass.
+
+**Live sends (2026-12-06, the user's own accounts)**
+
+- **Gmail:** the user granted `gmail.send` in the browser pane; Settings showed the connected address and the token was stored encrypted. A SYNTHETIC invoice (TEST-GMAIL-1, the user's own address as the "client") had one reminder awaiting approval. The user clicked **Approve & send** → status `sent`, channel `gmail`, no error. The user confirmed the email in Gmail (in Sent, as Gmail files messages sent to yourself).
+- **Brevo digest:** key verified (HTTP 200, free plan); sender verified in Brevo. With one SYNTHETIC reminder pending, **2 concurrent cron calls → `digests: 1` and `0`**, and `digest_last_sent_on` was set to today. Brevo accepted the send; its event log for a new account lagged, but the user confirmed **one** digest arrived in the Gmail **inbox** (not Spam). Brevo rewrites the sender to its own `brevosend.com` domain, which is why it passes. Fixed after review: the greeting said "Morning" at 19:43 and "due today" for items that may be older → "Hi {name}, these reminders are waiting for your OK".
+- The SYNTHETIC test invoice, its client and reminders were deleted afterwards, so they don't count in stats.
+
+**Not yet verified:** the hosted cron (needs a Vercel deploy plus the `APP_URL`/`CRON_SECRET` repo secrets).
+
+**Known risk:** Brevo flags the `@gmail.com` sender as non-compliant with the Gmail/Yahoo bulk-sender rules (no DKIM/DMARC alignment on a freemail domain), so digests may land in Spam. Fix before launch: a sender on a domain we control, authenticated in Brevo.
+
+**Deviations:** demo reminders now become `pending_approval` (instead of being skipped) so the demo shows the approval step. They are still never emailed and never counted in a digest.

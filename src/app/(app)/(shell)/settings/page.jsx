@@ -1,22 +1,30 @@
 import { Suspense } from 'react';
 import { requireOnboardedUser } from '@/server/auth';
 import { SettingsForm } from '@/components/settings/settings-form';
+import { GmailConnection } from '@/components/settings/gmail-connection';
 import { FormSkeleton } from '@/components/app/skeletons';
 
 export const metadata = { title: 'Settings · Nudge' };
 
-export default function SettingsPage() {
+/** @param {{ searchParams: Promise<{ gmail?: string }> }} props */
+export default function SettingsPage({ searchParams }) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <Suspense fallback={<FormSkeleton rows={8} />}>
-        <Settings />
+        <Settings searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Settings() {
-  const { profile } = await requireOnboardedUser();
-  return <SettingsForm profile={profile} timeZones={['UTC', ...Intl.supportedValuesOf('timeZone')]} />;
+/** @param {{ searchParams: Promise<{ gmail?: string }> }} props */
+async function Settings({ searchParams }) {
+  const [{ profile }, { gmail }] = await Promise.all([requireOnboardedUser(), searchParams]);
+  return (
+    <div className="grid gap-8">
+      <GmailConnection connected={profile.gmail_connected} email={profile.gmail_email} result={gmail} />
+      <SettingsForm profile={profile} timeZones={['UTC', ...Intl.supportedValuesOf('timeZone')]} />
+    </div>
+  );
 }

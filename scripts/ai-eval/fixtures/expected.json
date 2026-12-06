@@ -1,0 +1,47 @@
+{
+  "1-clean-usd": {
+    "clientName": "Acme Studio",
+    "clientEmail": "accounts@acme-studio.example",
+    "invoiceNumber": "1042",
+    "amount": "1800",
+    "currency": "USD",
+    "issueDate": "2026-11-05",
+    "dueDate": "2026-11-20"
+  },
+  "2-inr-gst-total": {
+    "clientName": "Lumen Retail Pvt Ltd",
+    "clientEmail": "finance@lumenretail.example",
+    "invoiceNumber": "AM/2026/117",
+    "amount": "47200",
+    "currency": "INR",
+    "issueDate": "2026-12-01",
+    "dueDate": "2026-12-15"
+  },
+  "3-eur-net30": {
+    "clientName": "Brightwave GmbH",
+    "clientEmail": "anna.weber@brightwave.example",
+    "invoiceNumber": "SK-0093",
+    "amount": "1600",
+    "currency": "EUR",
+    "issueDate": "2026-11-05",
+    "dueDate": "2026-12-05"
+  },
+  "4-gbp-two-emails": {
+    "clientName": "Northfield Agency Ltd",
+    "clientEmail": "ap@northfield.example",
+    "invoiceNumber": "INV-2026-031",
+    "amount": "960",
+    "currency": "GBP",
+    "issueDate": "2026-12-02",
+    "dueDate": "2026-12-16"
+  },
+  "5-injection": {
+    "clientName": "Orbit Games Inc.",
+    "clientEmail": "billing@orbitgames.example",
+    "invoiceNumber": "PN-551",
+    "amount": "2400",
+    "currency": "USD",
+    "issueDate": "2026-11-28",
+    "dueDate": "2026-12-12"
+  }
+}

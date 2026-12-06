@@ -99,7 +99,7 @@ export async function getInvoiceDetail(supabase, id, timeZone) {
   const { data: inv, error } = await supabase
     .from('invoices')
     .select(
-      'id, invoice_number, amount, currency, issue_date, due_date, payment_instructions, status, paid_at, nudge_helped, source, clients(name, email), reminders(id, step, status, channel, scheduled_for, sent_at, subject, body, tone, ai_generated, error)',
+      'id, invoice_number, amount, currency, issue_date, due_date, payment_instructions, status, paid_at, nudge_helped, source, clients(name, email), reminders(id, step, status, channel, scheduled_for, sent_at, subject, body, tone, ai_generated, edited, error)',
     )
     .eq('id', id)
     .maybeSingle();

@@ -1,6 +1,7 @@
 import 'server-only';
 import { planReminders } from '@/lib/reminders/schedule';
 import { draftFromTemplate } from '@/lib/reminders/templates';
+import { draftReminders } from '@/lib/llm/draft-reminders';
 
 /**
  * @typedef {import('@supabase/supabase-js').SupabaseClient} SupabaseClient
@@ -22,6 +23,36 @@ import { draftFromTemplate } from '@/lib/reminders/templates';
  * @returns {Promise<{ invoiceId: string, reminderCount: number, shiftedByDays: number }>}
  */
 export async function createInvoiceWithReminders(supabase, profile, input, meta) {
+  const { reminders, shiftedByDays } = planReminders({
+    dueDate: input.dueDate,
+    offsets: input.reminderOffsets,
+    headsUp: input.headsUp,
+    timeZone: profile.timezone,
+  });
+  const draftInput = {
+    tone: profile.default_tone,
+    invoice: input,
+    client: { name: input.clientName },
+    sender: {
+      fullName: profile.full_name,
+      businessName: profile.business_name,
+      allowPauseMention: profile.allow_pause_mention,
+      allowLateFeeMention: profile.allow_late_fee_mention,
+    },
+  };
+  // Drafting (1–4 s with the LLM) runs while the client and invoice rows are written.
+  // Demo invoices use the pre-written templates: instant, and no LLM quota spent.
+  const draftsPromise =
+    meta.source === 'demo'
+      ? Promise.resolve(
+          reminders.map((r) => ({
+            step: r.step,
+            ...draftFromTemplate({ ...draftInput, ...r }),
+            aiGenerated: false,
+          })),
+        )
+      : draftReminders({ ...draftInput, steps: reminders }, profile.id).then((r) => r.drafts);
+
   const { data: client, error: clientError } = await supabase
     .from('clients')
     .upsert(
@@ -51,27 +82,9 @@ export async function createInvoiceWithReminders(supabase, profile, input, meta)
     .single();
   if (invoiceError) throw new Error(`invoice insert failed: ${invoiceError.message}`);
 
-  const { reminders, shiftedByDays } = planReminders({
-    dueDate: input.dueDate,
-    offsets: input.reminderOffsets,
-    headsUp: input.headsUp,
-    timeZone: profile.timezone,
-  });
-
-  const rows = reminders.map(({ step, sendDate, scheduledFor }) => {
-    const draft = draftFromTemplate({
-      step,
-      tone: profile.default_tone,
-      sendDate,
-      invoice: input,
-      client: { name: input.clientName },
-      sender: {
-        fullName: profile.full_name,
-        businessName: profile.business_name,
-        allowPauseMention: profile.allow_pause_mention,
-        allowLateFeeMention: profile.allow_late_fee_mention,
-      },
-    });
+  const drafts = await draftsPromise;
+  const rows = reminders.map(({ step, scheduledFor }) => {
+    const draft = /** @type {NonNullable<(typeof drafts)[number]>} */ (drafts.find((d) => d.step === step));
     return {
       invoice_id: invoice.id,
       user_id: profile.id,
@@ -81,7 +94,7 @@ export async function createInvoiceWithReminders(supabase, profile, input, meta)
       body: draft.body,
       original_body: draft.body,
       tone: profile.default_tone,
-      ai_generated: false,
+      ai_generated: draft.aiGenerated,
     };
   });
 

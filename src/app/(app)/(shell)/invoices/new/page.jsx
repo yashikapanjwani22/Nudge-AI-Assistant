@@ -22,8 +22,8 @@ export default function NewInvoicePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Add an invoice</h1>
         <p className="text-muted-foreground text-sm">
-          Type in an invoice you&apos;ve already sent. Nudge drafts the reminders and schedules them for you
-          to approve.
+          Upload an invoice you&apos;ve already sent (or type it in). Nudge drafts the reminders and schedules
+          them for you to approve.
         </p>
       </div>
       <Suspense fallback={<FormSkeleton rows={6} />}>
@@ -37,6 +37,7 @@ async function NewInvoiceForm() {
   const { profile } = await requireOnboardedUser();
   return (
     <InvoiceForm
+      userId={profile.id}
       defaults={{
         currency: currencyForTimeZone(profile.timezone),
         reminderOffsets: profile.reminder_offsets,
