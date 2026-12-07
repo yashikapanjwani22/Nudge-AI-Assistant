@@ -37,6 +37,7 @@ function providerOrder() {
 export async function generateJson({ kind, userId, build, schema, check }) {
   const order = providerOrder();
   if (!order.length) throw new LlmError('No LLM provider is configured', { retryable: false });
+  if (userId) await assertUnderDailyLimit(userId);
 
   /** @type {string[]} */
   const errors = [];
@@ -77,6 +78,24 @@ export async function generateJson({ kind, userId, build, schema, check }) {
     }
   }
   throw new LlmError(`All LLM providers failed – ${errors.join(' | ')}`, { retryable: false });
+}
+
+/**
+ * One user can't use up the shared free-tier quota: past the daily limit, callers fall
+ * back (templates for drafts, typing it in for extraction). Counts every attempt.
+ * @param {string} userId
+ */
+async function assertUnderDailyLimit(userId) {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count, error } = await createAdminClient()
+    .from('llm_calls')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .gte('created_at', since);
+  if (error) return; // never block the user because the log is unavailable
+  if ((count ?? 0) >= serverEnv().LLM_DAILY_LIMIT_PER_USER) {
+    throw new LlmError('daily AI limit reached', { retryable: false, status: 'quota' });
+  }
 }
 
 /** Writes one row to llm_calls once the response has been sent (never delays the user). */

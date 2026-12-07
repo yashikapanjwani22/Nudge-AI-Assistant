@@ -19,6 +19,7 @@ import {
   toFormError,
 } from '@/lib/validation';
 import { LOW_CONFIDENCE, extractInvoice } from '@/lib/llm/extract-invoice';
+import { LlmError } from '@/lib/llm/providers';
 
 const GENERIC_ERROR = 'Something went wrong on our side. Your data is safe. Please try again.';
 
@@ -202,7 +203,15 @@ export async function extractInvoiceAction(pdfPath) {
     });
     return { ok: true, values: result.values, confidence: result.confidence };
   } catch (e) {
-    report({ success: false, reason: 'error' });
+    const quota = e instanceof LlmError && e.status === 'quota';
+    report({ success: false, reason: quota ? 'daily_limit' : 'error' });
+    if (quota) {
+      return {
+        ok: false,
+        message:
+          'You’ve reached today’s limit for reading PDFs. Please type the details in (it takes 30 seconds).',
+      };
+    }
     console.error('[extractInvoiceAction]', e instanceof Error ? e.message : e);
     return { ok: false, message: 'We couldn’t read this PDF right now. Please type the details in.' };
   }

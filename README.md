@@ -36,7 +36,8 @@ AI payment-reminder assistant for freelancers. Nudge **does not create invoices*
 
 ```
 .github/workflows/      CI (lint, format, unit + DB tests, build) + hourly reminder cron
-docs/                   PRD, RICE, tracking plan, wireframes, copy deck, AI eval, usability review, progress log
+docs/                   PRD, RICE, tracking plan, wireframes, copy deck, AI eval, usability review,
+                        launch plan + posts, case study, resume bullets, interview prep, progress log
 research/               sources.csv, codebook, theme analysis, personas, interviews (SYNTHETIC), synthesis
 scripts/
   ai-eval/              extraction + drafting eval against SYNTHETIC invoice fixtures

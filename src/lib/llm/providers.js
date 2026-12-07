@@ -12,7 +12,7 @@ import { serverEnv } from '@/lib/env';
 
 /** An LLM failure. `retryable` means another provider (or a later try) may succeed. */
 export class LlmError extends Error {
-  /** @param {string} message @param {{ retryable?: boolean, status?: number | 'timeout' }} [opts] */
+  /** @param {string} message @param {{ retryable?: boolean, status?: number | 'timeout' | 'quota' }} [opts] */
   constructor(message, { retryable = true, status } = {}) {
     super(message);
     this.name = 'LlmError';

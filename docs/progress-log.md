@@ -257,3 +257,30 @@
 **Not yet verified:** the region fix and the Stage 7–8 code on production (needs a push and deploy); demo timing after the region change.
 
 **Deviation:** the usability review is a SYNTHETIC walkthrough by the AI, not sessions with real people; the persona reactions are hypotheses for Stage 10.
+
+## Stage 9 – Launch kit (2026-12-07)
+
+**Done**
+
+- Deployed Stages 7–8 (`56291a5`). Vercel functions now run in `hnd1` (confirmed by the `x-vercel-id` header, `bom1::hnd1::…`).
+- **Per-user daily AI limit** (deferred from Stage 5): `LLM_DAILY_LIMIT_PER_USER` (default 40 attempts per 24 h), counted from `llm_calls`. Past it, drafts fall back to templates and PDF reading asks the user to type the details in.
+- **Launch kit:**
+  - [`docs/launch-plan.md`](launch-plan.md): pre-launch blockers, channel order with community rules, launch-day loop, 14-day targets, risks.
+  - [`docs/launch-posts.md`](launch-posts.md): LinkedIn, X thread, Indie Hackers, Show HN, Reddit, Product Hunt.
+  - [`docs/case-study.md`](case-study.md): results table left as _[after launch]_.
+  - [`docs/resume-bullets.md`](resume-bullets.md).
+  - [`docs/interview-prep.md`](interview-prep.md): pitch, Q&A, 4 STAR stories.
+
+**Verified**
+
+- Region fix on production: the demo went from 6.3–8.8 s to **1.3–4.8 s** over 3 runs (POST `/demo` + invoice page; the slow end is a cold start). Test demo accounts deleted.
+- Daily limit, live against the real call log with the limit set to 1: `generateJson` refused with status `quota` **without contacting Gemini**, and `draftReminders` fell back to the template.
+- Lint and tests (30/30) pass.
+
+**Launch blockers for the user** (launch-plan §1):
+
+1. Publish the Google OAuth app (Testing → In production) so strangers can sign in.
+2. Set an analytics token (Mixpanel when activated, or switch to PostHog).
+3. Optionally move the Brevo sender to a domain you control.
+
+**Not verified:** the Google OAuth publishing status (the console tab closed before I could check; it was set to Testing during setup).

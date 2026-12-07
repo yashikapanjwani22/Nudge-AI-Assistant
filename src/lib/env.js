@@ -32,6 +32,8 @@ const serverSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default('llama-3.3-70b-versatile'),
+  // AI attempts per user per 24 h (the free-tier quota is shared by everyone).
+  LLM_DAILY_LIMIT_PER_USER: z.coerce.number().int().min(1).default(40),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   TOKEN_ENCRYPTION_KEY: z
