@@ -25,29 +25,36 @@ export function StatCards({ stats, baselineDaysLate }) {
   return (
     <div className="space-y-3">
       {rows.map((s) => (
-        <div key={s.currency} className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat
-            label="Outstanding"
-            value={formatMoney(s.outstanding, s.currency)}
-            note={`${s.unpaidCount} unpaid`}
-          />
-          <Stat
-            label="Overdue"
-            value={formatMoney(s.overdue, s.currency)}
-            note={`${s.overdueCount} invoice${s.overdueCount === 1 ? '' : 's'}`}
-            tone={s.overdue > 0 ? 'warn' : undefined}
-          />
-          <Stat
-            label="Recovered with Nudge"
-            value={formatMoney(s.recovered, s.currency)}
-            note="Paid after ≥1 reminder"
-          />
-          <Stat
-            label="Avg. days paid late"
-            value={s.avgDaysLate === null ? '—' : `${s.avgDaysLate} days`}
-            note={baselineDaysLate === null ? 'No baseline yet' : `Was ${baselineDaysLate} before Nudge`}
-          />
-        </div>
+        <section key={s.currency} aria-label={`${s.currency} invoices`} className="space-y-2">
+          {rows.length > 1 && (
+            <h2 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+              {s.currency}
+            </h2>
+          )}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat
+              label="Outstanding"
+              value={formatMoney(s.outstanding, s.currency)}
+              note={`${s.unpaidCount} unpaid`}
+            />
+            <Stat
+              label="Overdue"
+              value={formatMoney(s.overdue, s.currency)}
+              note={`${s.overdueCount} invoice${s.overdueCount === 1 ? '' : 's'}`}
+              tone={s.overdue > 0 ? 'warn' : undefined}
+            />
+            <Stat
+              label="Recovered with Nudge"
+              value={formatMoney(s.recovered, s.currency)}
+              note="Paid after ≥1 reminder"
+            />
+            <Stat
+              label="Avg. days paid late"
+              value={s.avgDaysLate === null ? '—' : `${s.avgDaysLate} days`}
+              note={baselineDaysLate === null ? 'No baseline yet' : `Was ${baselineDaysLate} before Nudge`}
+            />
+          </div>
+        </section>
       ))}
     </div>
   );

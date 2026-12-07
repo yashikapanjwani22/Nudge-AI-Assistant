@@ -191,3 +191,69 @@
 - Google sign-in on the live domain works (the user signed in in the browser pane). The dashboard loads with the user's invoices and DEMO DATA, and Settings shows Gmail as connected.
 
 **Not yet verified:** a fresh Gmail connect through the live callback. The existing connection was made on localhost and works on the live site because both use the same database.
+
+## Stage 7 – Mixpanel analytics (in progress, 2026-12-06)
+
+**Done**
+
+- `src/lib/analytics/`:
+  - `shared.js`: static USD rate table, `amount_usd_bucket`, and a PII filter that drops email, name, invoice-number, subject, body and token properties.
+  - `server.js`: Mixpanel HTTP ingestion via `fetch` inside `after()`; never blocks or fails a request; `ip=0`; no-op without a token.
+  - `client.js`: lazy-loaded `mixpanel-browser`, sent through the first-party `/mp` rewrite, `ip: false`; identify on every app page and reset on sign-out.
+- **Events wired** (tracking plan updated to match):
+  - Server: `sign_up_completed`, `onboarding_completed`, `gmail_connected`, `gmail_connect_failed`, `invoice_extracted`, `invoice_added`, `reminder_draft_generated`, `reminder_draft_regenerated`, `reminder_approved`, `reminder_sent`, `invoice_marked_paid` (+ the `answer_only` follow-up).
+  - Client: `dashboard_viewed`, `invoice_upload_started`.
+  - People properties: `signup_date`, `invoices_count`, `paid_invoices_count`, `total_recovered_usd`, `approval_mode`, `gmail_connected`, `baseline_days_late`.
+- Demo accounts and sample-invoice events carry `is_demo=true`; demo activity doesn't increment people counters.
+
+**Verified**
+
+- Lint and build pass; `npm test` 28/28 (adds currency coverage, bucket boundaries and the PII filter).
+- **Local capture (no Mixpanel account yet):** the production build ran with `MIXPANEL_API_HOST` pointed at a local stand-in. Using a SYNTHETIC invoice (MPTEST-1, `.test` address, deleted afterwards), the stand-in received:
+  - `invoice_added`, 3× `reminder_draft_generated` (gemini, 1581 ms), `reminder_draft_regenerated` (firm), `invoice_marked_paid` (`days_to_paid` 16, `amount_usd` 294, bucket 100-500), the `answer_only` follow-up and `gmail_connect_failed` (`access_denied`).
+  - The matching `$add` people updates.
+  - A scan of every payload found no email, client name, invoice number, user name or raw amount.
+- **Bug found and fixed:** the `source` super property overwrote `invoice_added.source`; renamed to `origin`. The fix is lint/build-checked but not re-captured.
+
+**Blocked:** Mixpanel put the new account on "pending approval" (manual review), so there's no project token yet. When it's activated:
+
+1. Set `NEXT_PUBLIC_MIXPANEL_TOKEN` and `MIXPANEL_TOKEN` locally and in Vercel.
+2. Redeploy.
+3. Check Live View.
+4. Build the "Nudge – PM Dashboard" board.
+
+**Not built:** `feedback_submitted` (no feedback form yet, Stage 8).
+
+## Stage 8 – Polish (2026-12-06)
+
+**Done**
+
+- **Landing page** (`src/app/(marketing)/`, static): hero, example reminder sequence, how it works, proof points, FAQ (inbox access, approval, cost), closing CTA, footer. Copy follows `docs/copy-deck.md`; two inaccurate claims were caught in review and corrected.
+- **Privacy and terms pages:** they were 404s linked from the sign-in card. Plain language; they disclose every processor, including that free-tier Gemini may use what it receives.
+- **Delete my account** (Settings, typed `DELETE`), in `src/server/services/account.js`:
+  - Revokes Gmail.
+  - Empties the user's storage folder.
+  - Deletes the auth user, which cascades to every row.
+  - Deletes the Mixpanel profile.
+- **Demo clean-up:** the hourly cron deletes anonymous demo accounts older than 7 days, checking `is_anonymous` with Supabase first.
+- **Feedback (F9):** header button with a 1–5 rating, optional text and the page; emits `feedback_submitted`.
+- **Empty and error states:** styled 404 page and an in-app error screen with retry. The dashboard empty state already existed.
+- **Usability review** (`docs/usability-review.md`, SYNTHETIC walkthrough with measured timings). Fixes:
+  - Turned on anonymous sign-ins, so the live demo works again.
+  - Pinned Vercel functions to Tokyo (`hnd1`), next to the database.
+  - The next reminder opens with its edit controls showing.
+  - The mobile header fits at 375 px.
+  - Currency rows on the dashboard are labelled.
+- **README** rewritten; the setup checklist gains the anonymous sign-in step.
+
+**Verified**
+
+- Lint, format and build pass; `npm test` 30/30 (adds feedback and delete-confirmation schemas).
+- Feedback in the browser: stored with the right rating and page; test rows deleted.
+- `npm run check:delete-account` against the real project: a throwaway anonymous user's auth record, profile, client, invoice, reminder, feedback and 2 files were all deleted.
+- Production demo after enabling anonymous sign-ins: lands on the sample invoice (6.3–8.8 s before the region fix). The test demo accounts were deleted.
+- Mobile 375 px: header fits; currency rows labelled; the next reminder is expanded.
+
+**Not yet verified:** the region fix and the Stage 7–8 code on production (needs a push and deploy); demo timing after the region change.
+
+**Deviation:** the usability review is a SYNTHETIC walkthrough by the AI, not sessions with real people; the persona reactions are hypotheses for Stage 10.

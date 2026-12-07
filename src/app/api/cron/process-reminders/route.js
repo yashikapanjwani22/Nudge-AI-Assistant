@@ -3,6 +3,7 @@ import { serverEnv } from '@/lib/env';
 import { safeEqual } from '@/lib/crypto';
 import { processDueReminders } from '@/server/services/sender';
 import { sendDueDigests } from '@/server/services/digest';
+import { deleteExpiredDemoAccounts } from '@/server/services/account';
 
 export const maxDuration = 60;
 
@@ -23,7 +24,8 @@ export async function POST(request) {
   try {
     const reminders = await processDueReminders();
     const digest = await sendDueDigests();
-    const result = { ok: true, ...reminders, ...digest, ms: Date.now() - started };
+    const cleanup = await deleteExpiredDemoAccounts();
+    const result = { ok: true, ...reminders, ...digest, ...cleanup, ms: Date.now() - started };
     console.info('[cron] process-reminders', JSON.stringify(result));
     return NextResponse.json(result);
   } catch (e) {

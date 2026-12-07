@@ -2,6 +2,8 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { GmailAuthError, GmailSendError, sendGmail } from '@/server/gmail';
 import { gmailAccessTokenFor } from '@/server/services/gmail-account';
+import { track } from '@/lib/analytics/server';
+import { dateInTz, diffDays } from '@/lib/dates';
 
 /**
  * Reminder delivery. Exactly-once rests on one rule: a reminder can only be sent by
@@ -16,13 +18,48 @@ const MIN_GAP_MS = 20 * 60 * 60 * 1000;
 const RETRY_DELAY_MS = 60 * 60 * 1000;
 
 /**
- * @typedef {{ id: string, invoice_id: string, user_id: string, step: number, subject: string, body: string }} ClaimedReminder
- * @typedef {{ id: string, full_name: string | null, business_name: string | null, approval_mode: 'review' | 'auto', gmail_connected: boolean, gmail_email: string | null, is_demo: boolean }} SenderProfile
- * @typedef {{ id: string, source: string, clients: { name: string, email: string } | null }} SenderInvoice
+ * @typedef {{ id: string, invoice_id: string, user_id: string, step: number, subject: string, body: string, edited: boolean, edit_distance_pct: number | null }} ClaimedReminder
+ * @typedef {{ id: string, full_name: string | null, business_name: string | null, timezone: string, approval_mode: 'review' | 'auto', gmail_connected: boolean, gmail_email: string | null, is_demo: boolean }} SenderProfile
+ * @typedef {{ id: string, source: string, due_date: string, clients: { name: string, email: string } | null }} SenderInvoice
  * @typedef {{ sent: number, pendingApproval: number, skipped: number, deferred: number, failed: number, retryLater: number }} TickCounts
  */
 
 const db = () => createAdminClient();
+
+/**
+ * Analytics for a reminder that went out (any channel).
+ * @param {ClaimedReminder} reminder
+ * @param {Pick<SenderProfile, 'id' | 'timezone' | 'is_demo'>} profile
+ * @param {Pick<SenderInvoice, 'source' | 'due_date'>} invoice
+ * @param {'gmail' | 'manual'} channel
+ */
+function trackSent(reminder, profile, invoice, channel) {
+  track(
+    'reminder_sent',
+    { id: profile.id, is_demo: profile.is_demo || invoice.source === 'demo' },
+    {
+      step: reminder.step,
+      channel,
+      days_overdue: diffDays(invoice.due_date, dateInTz(new Date(), profile.timezone)),
+      edited: reminder.edited,
+    },
+  );
+}
+
+/**
+ * The user approved this text (Approve & send, or "I sent it"): feeds the AI-quality metric.
+ * @param {ClaimedReminder} reminder
+ * @param {Pick<SenderProfile, 'id' | 'is_demo'>} profile
+ * @param {Pick<SenderInvoice, 'source'>} invoice
+ * @param {'gmail' | 'manual'} channel
+ */
+function trackApproved(reminder, profile, invoice, channel) {
+  track(
+    'reminder_approved',
+    { id: profile.id, is_demo: profile.is_demo || invoice.source === 'demo' },
+    { step: reminder.step, edited: reminder.edited, edit_distance_pct: reminder.edit_distance_pct, channel },
+  );
+}
 
 /** Writes the outcome of a claimed reminder, only while it is still ours. */
 async function settle(id, fields) {
@@ -58,6 +95,7 @@ async function deliver(reminder, profile, invoice, tokens = new Map()) {
       sent_at: new Date().toISOString(),
       error: null,
     });
+    trackSent(reminder, profile, invoice, 'gmail');
     return 'sent';
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
@@ -104,10 +142,10 @@ export async function processDueReminders({ limit = 50 } = {}) {
   const invoiceIds = [...new Set(rows.map((r) => r.invoice_id))];
   const userIds = [...new Set(rows.map((r) => r.user_id))];
   const [{ data: invoices }, { data: profiles }, { data: recent }] = await Promise.all([
-    admin.from('invoices').select('id, source, clients(name, email)').in('id', invoiceIds),
+    admin.from('invoices').select('id, source, due_date, clients(name, email)').in('id', invoiceIds),
     admin
       .from('profiles')
-      .select('id, full_name, business_name, approval_mode, gmail_connected, gmail_email, is_demo')
+      .select('id, full_name, business_name, timezone, approval_mode, gmail_connected, gmail_email, is_demo')
       .in('id', userIds),
     admin
       .from('reminders')
@@ -180,7 +218,7 @@ export async function sendReminderNow(userId, reminderId) {
   const admin = db();
   const { data: profile } = await admin
     .from('profiles')
-    .select('id, full_name, business_name, approval_mode, gmail_connected, gmail_email, is_demo')
+    .select('id, full_name, business_name, timezone, approval_mode, gmail_connected, gmail_email, is_demo')
     .eq('id', userId)
     .single();
   if (!profile?.gmail_connected)
@@ -191,7 +229,7 @@ export async function sendReminderNow(userId, reminderId) {
 
   const { data: invoice } = await admin
     .from('invoices')
-    .select('id, source, clients(name, email)')
+    .select('id, source, due_date, clients(name, email)')
     .eq('id', reminder.invoice_id)
     .single();
   if (!invoice || invoice.source === 'demo' || profile.is_demo) {
@@ -200,7 +238,10 @@ export async function sendReminderNow(userId, reminderId) {
   }
 
   const outcome = await deliver(reminder, profile, /** @type {SenderInvoice} */ (invoice));
-  if (outcome === 'sent') return { ok: true };
+  if (outcome === 'sent') {
+    trackApproved(reminder, profile, invoice, 'gmail');
+    return { ok: true };
+  }
   if (outcome === 'pending_approval')
     return { ok: false, message: 'Gmail is disconnected. Reconnect it in Settings.' };
   if (outcome === 'retry')
@@ -222,5 +263,15 @@ export async function markReminderSentManually(userId, reminderId) {
     sent_at: new Date().toISOString(),
     error: null,
   });
+
+  const admin = db();
+  const [{ data: profile }, { data: invoice }] = await Promise.all([
+    admin.from('profiles').select('id, timezone, is_demo').eq('id', userId).single(),
+    admin.from('invoices').select('source, due_date').eq('id', reminder.invoice_id).single(),
+  ]);
+  if (profile && invoice) {
+    trackApproved(reminder, profile, invoice, 'manual');
+    trackSent(reminder, profile, invoice, 'manual');
+  }
   return { ok: true };
 }

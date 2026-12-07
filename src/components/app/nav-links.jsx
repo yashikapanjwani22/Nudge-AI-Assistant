@@ -13,7 +13,7 @@ const LINKS = [
 /** @param {{ pathname: string | null }} props */
 function Links({ pathname }) {
   return (
-    <nav aria-label="Main" className="flex items-center gap-1">
+    <nav aria-label="Main" className="flex items-center sm:gap-1">
       {LINKS.map(({ href, label }) => {
         const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         return (
@@ -22,7 +22,7 @@ function Links({ pathname }) {
             href={href}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'rounded-md px-2.5 py-1.5 text-sm transition-colors',
+              'rounded-md px-2 py-1.5 text-sm transition-colors sm:px-2.5',
               active ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground hover:text-foreground',
             )}
           >

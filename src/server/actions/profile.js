@@ -4,7 +4,15 @@ import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { requireOnboardedUser, requireUser } from '@/server/auth';
 import { disconnectGmail } from '@/server/services/gmail-account';
-import { formDataToObject, onboardingSchema, settingsSchema, toFormError } from '@/lib/validation';
+import { deleteAccount } from '@/server/services/account';
+import { track, updatePerson } from '@/lib/analytics/server';
+import {
+  deleteAccountSchema,
+  formDataToObject,
+  onboardingSchema,
+  settingsSchema,
+  toFormError,
+} from '@/lib/validation';
 
 const GENERIC_ERROR = 'Something went wrong on our side. Please try again.';
 
@@ -59,6 +67,19 @@ export async function completeOnboardingAction(_prev, formData) {
     console.error('[completeOnboardingAction]', error);
     return { ok: false, message: GENERIC_ERROR };
   }
+  track('onboarding_completed', profile, {
+    baseline_days_late: v.baselineDaysLate,
+    baseline_invoices_per_month: v.baselineInvoicesPerMonth,
+    current_invoice_tool: v.currentInvoiceTool,
+    default_tone: v.defaultTone,
+  });
+  updatePerson(profile.id, {
+    set: {
+      approval_mode: v.approvalMode,
+      gmail_connected: profile.gmail_connected,
+      baseline_days_late: v.baselineDaysLate,
+    },
+  });
   redirect('/dashboard?welcome=1');
 }
 
@@ -97,6 +118,7 @@ export async function updateSettingsAction(_prev, formData) {
     console.error('[updateSettingsAction]', error);
     return { ok: false, message: GENERIC_ERROR };
   }
+  updatePerson(profile.id, { set: { approval_mode: v.approvalMode } });
   refresh();
   return { ok: true, message: 'Settings saved. New invoices will use them.' };
 }
@@ -114,6 +136,31 @@ export async function disconnectGmailAction() {
     console.error('[disconnectGmailAction]', error);
     return { ok: false, message: GENERIC_ERROR };
   }
+  updatePerson(profile.id, { set: { gmail_connected: false, approval_mode: 'review' } });
   refresh();
   return { ok: true };
+}
+
+/**
+ * Delete my account: Gmail access revoked, files removed, every row deleted (cascade).
+ * Irreversible, so it needs the typed confirmation "DELETE".
+ * @param {import('@/lib/validation').FormState} _prev
+ * @param {FormData} formData
+ * @returns {Promise<import('@/lib/validation').FormState>}
+ */
+export async function deleteAccountAction(_prev, formData) {
+  const { supabase, profile } = await requireUser();
+  const values = formDataToObject(formData);
+  const parsed = deleteAccountSchema.safeParse(values);
+  if (!parsed.success) return toFormError(parsed.error, values);
+
+  try {
+    await deleteAccount(profile.id);
+  } catch (error) {
+    console.error('[deleteAccountAction]', error);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+  // The user no longer exists; this just clears the session cookies.
+  await supabase.auth.signOut().catch(() => {});
+  redirect('/account-deleted');
 }

@@ -2,6 +2,9 @@ import 'server-only';
 import { planReminders } from '@/lib/reminders/schedule';
 import { draftFromTemplate } from '@/lib/reminders/templates';
 import { draftReminders } from '@/lib/llm/draft-reminders';
+import { dateInTz, diffDays } from '@/lib/dates';
+import { track, updatePerson } from '@/lib/analytics/server';
+import { amountUsdBucket, toUsd } from '@/lib/analytics/shared';
 
 /**
  * @typedef {import('@supabase/supabase-js').SupabaseClient} SupabaseClient
@@ -44,14 +47,16 @@ export async function createInvoiceWithReminders(supabase, profile, input, meta)
   // Demo invoices use the pre-written templates: instant, and no LLM quota spent.
   const draftsPromise =
     meta.source === 'demo'
-      ? Promise.resolve(
-          reminders.map((r) => ({
+      ? Promise.resolve({
+          drafts: reminders.map((r) => ({
             step: r.step,
             ...draftFromTemplate({ ...draftInput, ...r }),
             aiGenerated: false,
           })),
-        )
-      : draftReminders({ ...draftInput, steps: reminders }, profile.id).then((r) => r.drafts);
+          provider: null,
+          latencyMs: null,
+        })
+      : draftReminders({ ...draftInput, steps: reminders }, profile.id);
 
   const { data: client, error: clientError } = await supabase
     .from('clients')
@@ -82,7 +87,7 @@ export async function createInvoiceWithReminders(supabase, profile, input, meta)
     .single();
   if (invoiceError) throw new Error(`invoice insert failed: ${invoiceError.message}`);
 
-  const drafts = await draftsPromise;
+  const { drafts, provider, latencyMs } = await draftsPromise;
   const rows = reminders.map(({ step, scheduledFor }) => {
     const draft = /** @type {NonNullable<(typeof drafts)[number]>} */ (drafts.find((d) => d.step === step));
     return {
@@ -104,5 +109,36 @@ export async function createInvoiceWithReminders(supabase, profile, input, meta)
     throw new Error(`reminder insert failed: ${remindersError.message}`);
   }
 
+  trackInvoiceAdded(profile, input, meta.source, drafts, provider, latencyMs);
   return { invoiceId: invoice.id, reminderCount: rows.length, shiftedByDays };
+}
+
+/**
+ * Analytics for a new invoice and its drafts. Sample invoices count as demo.
+ * @param {Profile} profile
+ * @param {InvoiceInput} input
+ * @param {'manual' | 'pdf' | 'demo'} source
+ * @param {{ step: number, aiGenerated: boolean }[]} drafts
+ * @param {string | null} provider
+ * @param {number | null} latencyMs
+ */
+function trackInvoiceAdded(profile, input, source, drafts, provider, latencyMs) {
+  const actor = { id: profile.id, is_demo: profile.is_demo || source === 'demo' };
+  track('invoice_added', actor, {
+    source,
+    currency: input.currency,
+    amount_usd_bucket: amountUsdBucket(toUsd(input.amount, input.currency)),
+    days_until_due: diffDays(dateInTz(new Date(), profile.timezone), input.dueDate),
+    reminder_offsets_customized:
+      JSON.stringify(input.reminderOffsets) !== JSON.stringify(profile.reminder_offsets),
+  });
+  for (const d of drafts) {
+    track('reminder_draft_generated', actor, {
+      step: d.step,
+      tone: profile.default_tone,
+      provider: d.aiGenerated ? provider : 'template',
+      latency_ms: d.aiGenerated ? latencyMs : null,
+    });
+  }
+  if (!actor.is_demo) updatePerson(profile.id, { add: { invoices_count: 1 } });
 }

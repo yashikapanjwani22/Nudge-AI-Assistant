@@ -9,6 +9,7 @@ import { editDistancePct } from '@/lib/reminders/edit-distance';
 import { dateInTz } from '@/lib/dates';
 import { reminderEditSchema, reminderIdSchema, reminderRegenerateSchema } from '@/lib/validation';
 import { markReminderSentManually, sendReminderNow } from '@/server/services/sender';
+import { track } from '@/lib/analytics/server';
 
 const GENERIC_ERROR = 'Something went wrong on our side. Please try again.';
 const NOT_EDITABLE = 'This reminder has already been sent or cancelled.';
@@ -24,7 +25,7 @@ async function loadOpenReminder(supabase, reminderId) {
   const { data, error } = await supabase
     .from('reminders')
     .select(
-      'id, step, status, scheduled_for, original_body, invoices(invoice_number, amount, currency, due_date, payment_instructions, clients(name))',
+      'id, step, status, scheduled_for, original_body, invoices(invoice_number, amount, currency, due_date, payment_instructions, source, clients(name))',
     )
     .eq('id', reminderId)
     .maybeSingle();
@@ -127,6 +128,11 @@ export async function regenerateReminderAction(input) {
     if (error) throw new Error(error.message);
     if (!data.length) return { ok: false, message: NOT_EDITABLE };
 
+    track(
+      'reminder_draft_regenerated',
+      { id: profile.id, is_demo: profile.is_demo || inv.source === 'demo' },
+      { step: reminder.step, new_tone: tone, ai_generated: draft.aiGenerated },
+    );
     refresh();
     return draft.aiGenerated
       ? { ok: true }

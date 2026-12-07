@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { safeNextPath } from '@/lib/redirect';
+import { track, updatePerson } from '@/lib/analytics/server';
 
 /**
  * OAuth (PKCE) callback for "Sign in with Google".
@@ -20,9 +21,16 @@ export async function GET(request) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('onboarded_at')
+    .select('onboarded_at, is_demo')
     .eq('id', data.user.id)
     .single();
+
+  // First sign-in: the account was created moments ago (Supabase sets both on sign-up).
+  const { id, created_at: createdAt, last_sign_in_at: lastSignIn } = data.user;
+  if (lastSignIn && Math.abs(Date.parse(lastSignIn) - Date.parse(createdAt)) < 60_000) {
+    track('sign_up_completed', { id, is_demo: profile?.is_demo }, { method: 'google' });
+    updatePerson(id, { setOnce: { signup_date: createdAt } });
+  }
 
   const destination = profile?.onboarded_at ? next : '/onboarding';
   return NextResponse.redirect(new URL(destination, url.origin));

@@ -1,29 +1,29 @@
 # Mixpanel tracking plan
 
-**Libraries:** `mixpanel-browser` (client) and `mixpanel` (Node, server). Both are wrapped in `src/lib/analytics/`.
+**Libraries:** `mixpanel-browser` (client, lazy-loaded, sent through the first-party `/mp` rewrite so ad blockers don't drop it) and Mixpanel's HTTP ingestion API on the server (one `fetch`, run with `after()` so it never slows or fails a response). Both live in `src/lib/analytics/`; `shared.js` holds bucketing and a PII filter that drops any email/name/invoice-number/subject/body property.
 **Identity:** `identify(user.id)` after login. `reset()` on logout.
-**Super properties:** `app_version`, `environment` (`development` | `preview` | `production`), `is_demo`.
+**Super properties:** `app_version`, `environment` (`development` | `preview` | `production`), `is_demo`, `origin` (`server` | `web`). Geolocation is off (`ip=0`) on both sides.
 **Privacy:** never send emails, client names, invoice numbers or invoice contents. Amounts go only as `amount_usd_bucket`: `"<100" | "100-500" | "500-2k" | "2k+"`. Non-USD amounts are converted with a static rate table (approximate, which is fine for bucketing).
-**Demo exclusion:** every event from demo accounts has `is_demo=true`. All production reports filter `is_demo = false`.
+**Demo exclusion:** every event from demo accounts, and every event about a sample (DEMO DATA) invoice, has `is_demo=true`. All production reports filter `is_demo = false`.
 
 ## Events
 
 | Event                        | Where                                    | Properties                                                                                                         |
 | ---------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `sign_up_completed`          | server (auth callback, first login only) | `method` (`google`)                                                                                                |
-| `onboarding_completed`       | client                                   | `baseline_days_late`, `baseline_invoices_per_month`, `current_invoice_tool`, `default_tone`                        |
+| `onboarding_completed`       | server (onboarding action)               | `baseline_days_late`, `baseline_invoices_per_month`, `current_invoice_tool`, `default_tone`                        |
 | `gmail_connected`            | server (OAuth callback)                  | —                                                                                                                  |
 | `gmail_connect_failed`       | server                                   | `reason`                                                                                                           |
 | `invoice_upload_started`     | client                                   | —                                                                                                                  |
-| `invoice_extracted`          | server                                   | `success`, `fields_low_confidence_count`, `latency_ms`, `provider`                                                 |
+| `invoice_extracted`          | server                                   | `success`, `fields_low_confidence_count`, `latency_ms`, `provider`, `reason` (on failure)                          |
 | `invoice_added`              | server                                   | `source` (`pdf`/`manual`/`demo`), `currency`, `amount_usd_bucket`, `days_until_due`, `reminder_offsets_customized` |
 | `reminder_draft_generated`   | server                                   | `step`, `tone`, `provider`, `latency_ms`                                                                           |
-| `reminder_draft_regenerated` | server                                   | `step`, `new_tone`                                                                                                 |
-| `reminder_approved`          | server                                   | `step`, `edited`, `edit_distance_pct`                                                                              |
+| `reminder_draft_regenerated` | server                                   | `step`, `new_tone`, `ai_generated`                                                                                 |
+| `reminder_approved`          | server (Approve & send, or I sent it)    | `step`, `edited`, `edit_distance_pct`, `channel`                                                                   |
 | `reminder_sent`              | server (cron or manual "I sent it")      | `step`, `channel`, `days_overdue`, `edited`                                                                        |
 | `invoice_marked_paid`        | server                                   | `days_to_paid`, `days_late`, `reminders_sent_before_paid`, `amount_usd_bucket`, `nudge_helped`                     |
 | `dashboard_viewed`           | client                                   | —                                                                                                                  |
-| `feedback_submitted`         | server                                   | `rating`                                                                                                           |
+| `feedback_submitted`         | server (Stage 8: no feedback form yet)   | `rating`                                                                                                           |
 
 `nudge_helped` is `null` when the event first fires. The follow-up answer is sent as a second event, `invoice_marked_paid`, with `answer_only=true`. Filter on `answer_only` for the "Did Nudge help?" chart.
 

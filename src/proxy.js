@@ -43,6 +43,6 @@ export async function proxy(request) {
 }
 
 export const config = {
-  // Skip static assets, images, and API routes (API routes authenticate themselves).
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
+  // Skip static assets, images, API routes (they authenticate themselves) and the /mp analytics rewrite.
+  matcher: ['/((?!api|mp/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'],
 };

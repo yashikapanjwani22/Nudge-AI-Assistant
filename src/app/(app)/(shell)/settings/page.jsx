@@ -3,6 +3,7 @@ import { requireOnboardedUser } from '@/server/auth';
 import { SettingsForm } from '@/components/settings/settings-form';
 import { GmailConnection } from '@/components/settings/gmail-connection';
 import { FormSkeleton } from '@/components/app/skeletons';
+import { DeleteAccount } from '@/components/settings/delete-account';
 
 export const metadata = { title: 'Settings · Nudge' };
 
@@ -25,6 +26,7 @@ async function Settings({ searchParams }) {
     <div className="grid gap-8">
       <GmailConnection connected={profile.gmail_connected} email={profile.gmail_email} result={gmail} />
       <SettingsForm profile={profile} timeZones={['UTC', ...Intl.supportedValuesOf('timeZone')]} />
+      <DeleteAccount />
     </div>
   );
 }

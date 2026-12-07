@@ -158,6 +158,22 @@ export const reminderRegenerateSchema = z.object({
   tone: z.enum(TONES),
 });
 
+export const feedbackSchema = z.object({
+  rating: z.coerce.number().int().min(1, 'Pick a rating.').max(5),
+  text: z
+    .string()
+    .trim()
+    .max(2000, 'Keep it under 2000 characters.')
+    .transform((v) => v || undefined)
+    .optional(),
+  page: z.string().max(200).regex(/^\//).catch('/'),
+});
+
+/** Typed confirmation for account deletion. */
+export const deleteAccountSchema = z.object({
+  confirm: z.literal('DELETE', 'Type DELETE to confirm.'),
+});
+
 /**
  * Reads a FormData into a plain object. Keys ending in [] become arrays.
  * @param {FormData} formData

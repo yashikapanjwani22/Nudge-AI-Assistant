@@ -9,6 +9,7 @@ import { DashboardSkeleton } from '@/components/app/skeletons';
 import { SubmitButton } from '@/components/forms/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { buttonVariants } from '@/components/ui/button';
+import { Analytics } from '@/components/app/analytics';
 
 export const metadata = { title: 'Dashboard · Nudge' };
 
@@ -44,6 +45,7 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-6">
+      <Analytics userId={profile.id} isDemo={profile.is_demo} event="dashboard_viewed" />
       {pendingApprovalCount > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
           <p>

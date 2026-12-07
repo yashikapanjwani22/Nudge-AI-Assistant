@@ -9,9 +9,10 @@ Everything here is free and needs no credit card. Put each value in `.env.local`
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` / publishable key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `service_role` / secret key → `SUPABASE_SERVICE_ROLE_KEY` (**server only**)
-3. **SQL Editor** → run the three files in `supabase/migrations/` **in order** (001, 002, 003).
-4. **Authentication → URL Configuration**:
-   - Site URL: `http://localhost:3000` (change to your Vercel URL after step 5)
+3. **SQL Editor** → run every file in `supabase/migrations/` **in filename order**.
+4. **Authentication → Sign In / Providers → User Signups** → turn on **Allow anonymous sign-ins** → Save. The landing page's "Try with a sample invoice" depends on it (added in Stage 8: it was missing here, so the demo failed in production).
+5. **Authentication → URL Configuration**:
+   - Site URL: `http://localhost:3000` (change to your Vercel URL after section 5)
    - Redirect URLs: `http://localhost:3000/auth/callback`, `https://<your-vercel-app>.vercel.app/auth/callback`
 
 ## 2. Google Cloud OAuth client (≈10 min) – used for login _and_ Gmail

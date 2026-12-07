@@ -14,7 +14,8 @@
     "test": "node --test \"src/**/*.test.js\"",
     "ai:fixtures": "node scripts/ai-eval/make-fixtures.mjs",
     "ai:eval": "node --env-file=.env.local --import ./scripts/lib/app-loader.mjs scripts/ai-eval/run.mjs",
-    "test:db": "node --test \"supabase/tests/*.test.mjs\""
+    "test:db": "node --test \"supabase/tests/*.test.mjs\"",
+    "check:delete-account": "node --env-file=.env.local --import ./scripts/lib/app-loader.mjs scripts/checks/delete-account.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -23,6 +24,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.88.0",
+    "mixpanel-browser": "^2.87.0",
     "next": "16.5.0",
     "next-themes": "^0.4.6",
     "react": "19.3.1",

@@ -24,10 +24,14 @@ export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, 
     return <p className="text-muted-foreground text-sm">No reminders for this invoice.</p>;
   }
 
+  // The next reminder to go out starts expanded, so its edit/rewrite controls are visible.
+  const isOpen = (r) => r.status === 'scheduled' || r.status === 'pending_approval';
+  const nextOpenId = reminders.find(isOpen)?.id;
+
   return (
     <ol className="relative space-y-4 border-l pl-6">
       {reminders.map((r) => {
-        const open = r.status === 'scheduled' || r.status === 'pending_approval';
+        const open = isOpen(r);
         return (
           <li key={r.id} className="relative">
             <span
@@ -51,12 +55,18 @@ export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, 
                 {r.channel && ` · ${r.channel === 'gmail' ? 'Gmail' : 'sent manually'}`}
               </span>
             </div>
-            <details className="group mt-2 rounded-lg border" open={r.status === 'pending_approval'}>
+            <details
+              className="group mt-2 rounded-lg border"
+              open={r.status === 'pending_approval' || r.id === nextOpenId}
+            >
               <summary className="hover:bg-muted/40 cursor-pointer list-none rounded-lg px-3 py-2 text-sm">
                 <span className="font-medium">{r.subject}</span>
                 <span className="text-muted-foreground ml-2 text-xs">
                   {TONE_LABELS[r.tone]} · {r.ai_generated ? 'AI draft' : 'Template'}
-                  {r.edited && ' · edited by you'} · <span className="group-open:hidden">show email</span>
+                  {r.edited && ' · edited by you'} ·{' '}
+                  <span className="text-primary group-open:hidden">
+                    {open ? 'review or edit' : 'show email'}
+                  </span>
                   <span className="hidden group-open:inline">hide</span>
                 </span>
               </summary>

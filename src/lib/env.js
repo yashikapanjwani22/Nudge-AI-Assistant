@@ -43,6 +43,8 @@ const serverSchema = z.object({
   BREVO_SENDER_EMAIL: z.email().optional(),
   BREVO_SENDER_NAME: z.string().default('Nudge'),
   MIXPANEL_TOKEN: z.string().optional(),
+  // US by default; EU-residency projects use https://api-eu.mixpanel.com
+  MIXPANEL_API_HOST: z.url().default('https://api.mixpanel.com'),
 });
 
 /** @type {z.infer<typeof serverSchema> | undefined} */

@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { extractInvoiceAction } from '@/server/actions/invoices';
 import { PDF_MAX_BYTES } from '@/lib/validation';
 import { cn } from '@/lib/utils';
+import { track } from '@/lib/analytics/client';
 
 /**
  * @typedef {{ pdfPath: string, fileName: string, values: Record<string, string>, confidence: Record<string, number> }} Extracted
@@ -35,6 +36,7 @@ export function PdfUpload({ userId, onExtracted }) {
 
     setFileName(file.name);
     setStatus('uploading');
+    track('invoice_upload_started');
     const pdfPath = `${userId}/${crypto.randomUUID()}.pdf`;
     const { error } = await createClient()
       .storage.from('invoices')

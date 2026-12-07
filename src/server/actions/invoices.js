@@ -6,7 +6,9 @@ import { requireOnboardedUser } from '@/server/auth';
 import { createInvoiceWithReminders } from '@/server/services/invoices';
 import { createSampleInvoice } from '@/server/services/demo';
 import { OPEN_REMINDER_STATUSES } from '@/server/queries/invoices';
-import { dateInTz } from '@/lib/dates';
+import { dateInTz, diffDays } from '@/lib/dates';
+import { track, updatePerson } from '@/lib/analytics/server';
+import { amountUsdBucket, toUsd } from '@/lib/analytics/shared';
 import {
   formDataToObject,
   invoiceSchema,
@@ -16,7 +18,7 @@ import {
   pdfPathField,
   toFormError,
 } from '@/lib/validation';
-import { extractInvoice } from '@/lib/llm/extract-invoice';
+import { LOW_CONFIDENCE, extractInvoice } from '@/lib/llm/extract-invoice';
 
 const GENERIC_ERROR = 'Something went wrong on our side. Your data is safe. Please try again.';
 
@@ -83,23 +85,46 @@ export async function markInvoicePaidAction(input) {
     return { ok: false, message: 'The payment date can’t be in the future.' };
   }
 
-  const { count } = await supabase
-    .from('reminders')
-    .select('id', { count: 'exact', head: true })
-    .eq('invoice_id', invoiceId)
-    .in('status', OPEN_REMINDER_STATUSES);
+  const { data: reminders } = await supabase.from('reminders').select('status').eq('invoice_id', invoiceId);
+  const count = (reminders ?? []).filter((r) => OPEN_REMINDER_STATUSES.includes(r.status)).length;
+  const sentBefore = (reminders ?? []).filter((r) => r.status === 'sent').length;
 
   const { data, error } = await supabase
     .from('invoices')
     .update({ status: 'paid', paid_at: `${paidOn}T12:00:00Z` })
     .eq('id', invoiceId)
     .eq('status', 'unpaid')
-    .select('id');
+    .select('amount, currency, due_date, issue_date, created_at, source');
   if (error) {
     console.error('[markInvoicePaidAction]', error);
     return { ok: false, message: GENERIC_ERROR };
   }
   if (!data.length) return { ok: false, message: 'This invoice is already closed.' };
+
+  const [inv] = data;
+  const isDemo = profile.is_demo || inv.source === 'demo';
+  const amountUsd = toUsd(Number(inv.amount), inv.currency);
+  track(
+    'invoice_marked_paid',
+    { id: profile.id, is_demo: isDemo },
+    {
+      days_to_paid: diffDays(inv.issue_date ?? dateInTz(new Date(inv.created_at), profile.timezone), paidOn),
+      days_late: Math.max(0, diffDays(inv.due_date, paidOn)),
+      reminders_sent_before_paid: sentBefore,
+      amount_usd_bucket: amountUsdBucket(amountUsd),
+      amount_usd: amountUsd,
+      nudge_helped: null,
+      answer_only: false,
+    },
+  );
+  if (!isDemo) {
+    updatePerson(profile.id, {
+      add: {
+        paid_invoices_count: 1,
+        ...(sentBefore > 0 && amountUsd ? { total_recovered_usd: amountUsd } : {}),
+      },
+    });
+  }
 
   refresh();
   return { ok: true, cancelled: count ?? 0 };
@@ -110,16 +135,24 @@ export async function markInvoicePaidAction(input) {
  * @param {{ invoiceId: string, helped: boolean }} input
  */
 export async function answerNudgeHelpedAction(input) {
-  const { supabase } = await requireOnboardedUser();
+  const { supabase, profile } = await requireOnboardedUser();
   const parsed = nudgeHelpedSchema.safeParse(input);
   if (!parsed.success) return { ok: false };
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('invoices')
     .update({ nudge_helped: parsed.data.helped })
     .eq('id', parsed.data.invoiceId)
-    .eq('status', 'paid');
+    .eq('status', 'paid')
+    .select('source');
   if (error) console.error('[answerNudgeHelpedAction]', error);
+  else if (data.length) {
+    track(
+      'invoice_marked_paid',
+      { id: profile.id, is_demo: profile.is_demo || data[0].source === 'demo' },
+      { answer_only: true, nudge_helped: parsed.data.helped },
+    );
+  }
 
   refresh();
   return { ok: !error };
@@ -149,16 +182,27 @@ export async function extractInvoiceAction(pdfPath) {
     return { ok: false, message: 'We couldn’t open that file. Please try again or type the details in.' };
   }
 
+  const started = Date.now();
+  /** @param {Record<string, unknown>} props */
+  const report = (props) =>
+    track('invoice_extracted', profile, { latency_ms: Date.now() - started, ...props });
   try {
     const result = await extractInvoice(new Uint8Array(await file.arrayBuffer()), profile.id);
     if ('notInvoice' in result) {
+      report({ success: false, reason: 'not_invoice' });
       return {
         ok: false,
         message: 'That doesn’t look like an invoice. You can type the details in instead.',
       };
     }
+    report({
+      success: true,
+      provider: result.provider,
+      fields_low_confidence_count: Object.values(result.confidence).filter((c) => c < LOW_CONFIDENCE).length,
+    });
     return { ok: true, values: result.values, confidence: result.confidence };
   } catch (e) {
+    report({ success: false, reason: 'error' });
     console.error('[extractInvoiceAction]', e instanceof Error ? e.message : e);
     return { ok: false, message: 'We couldn’t read this PDF right now. Please type the details in.' };
   }
