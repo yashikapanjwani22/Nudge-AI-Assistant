@@ -1,40 +1,30 @@
 'use client';
 
-import { publicEnv } from '@/lib/env';
+import { analyticsProvider, publicEnv } from '@/lib/env';
 import { APP_VERSION, cleanProps } from './shared';
 
 /**
- * Browser-side Mixpanel. The SDK is loaded lazily (not in the first-load bundle) and
- * only when a token is configured. Requests go through our own `/mp` rewrite, so
- * ad blockers that block mixpanel.com don't silently drop events. `ip: false`: the
- * proxy would make every user look like they're in our server's region.
+ * Browser-side analytics. The provider's SDK (PostHog or Mixpanel, picked by env) is
+ * loaded lazily, never in the first-load bundle, and only when it's configured.
  */
 
-/** @type {Promise<import('mixpanel-browser').OverridedMixpanel | null> | undefined} */
+/** @type {Promise<import('./browser/types').BrowserProvider | null> | undefined} */
 let ready;
 
+const LOADERS = {
+  posthog: () => import('./browser/posthog'),
+  mixpanel: () => import('./browser/mixpanel'),
+};
+
 function load() {
-  const token = publicEnv.NEXT_PUBLIC_MIXPANEL_TOKEN;
-  ready ??=
-    token && typeof window !== 'undefined'
-      ? import('mixpanel-browser')
-          .then(({ default: mp }) => {
-            mp.init(token, {
-              api_host: `${window.location.origin}/mp`,
-              persistence: 'localStorage',
-              ip: false,
-              track_pageview: false,
-              autocapture: false,
-            });
-            mp.register({
-              app_version: APP_VERSION,
-              environment: publicEnv.NEXT_PUBLIC_APP_ENV,
-              origin: 'web',
-            });
-            return mp;
-          })
-          .catch(() => null)
-      : Promise.resolve(null);
+  const name = typeof window === 'undefined' ? null : analyticsProvider();
+  ready ??= name
+    ? LOADERS[name]()
+        .then(({ init }) =>
+          init({ app_version: APP_VERSION, environment: publicEnv.NEXT_PUBLIC_APP_ENV, origin: 'web' }),
+        )
+        .catch(() => null)
+    : Promise.resolve(null);
   return ready;
 }
 
@@ -44,11 +34,7 @@ function load() {
  * @param {boolean} isDemo
  */
 export function identify(userId, isDemo) {
-  void load().then((mp) => {
-    if (!mp) return;
-    if (mp.get_distinct_id() !== userId) mp.identify(userId);
-    mp.register({ is_demo: isDemo });
-  });
+  void load().then((p) => p?.identify(userId, { is_demo: isDemo }));
 }
 
 /**
@@ -56,10 +42,10 @@ export function identify(userId, isDemo) {
  * @param {Record<string, unknown>} [props]
  */
 export function track(event, props = {}) {
-  void load().then((mp) => mp?.track(event, cleanProps(props)));
+  void load().then((p) => p?.track(event, cleanProps(props)));
 }
 
 /** On sign-out: forget the user so the next person on this device starts fresh. */
 export function reset() {
-  void load().then((mp) => mp?.reset());
+  void load().then((p) => p?.reset());
 }

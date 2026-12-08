@@ -51,7 +51,8 @@ node -e "console.log('CRON_SECRET=' + require('crypto').randomBytes(32).toString
 ## 6. Can wait until Stage 6/7 (do now if you like)
 
 - **Brevo**: https://app.brevo.com → Senders & IPs → add and verify a single sender (your email) → SMTP & API → API keys → `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`.
-- **Mixpanel**: https://mixpanel.com → create a project (US or EU data residency) → Project settings → token → `NEXT_PUBLIC_MIXPANEL_TOKEN` and `MIXPANEL_TOKEN` (same value).
+- **PostHog** (current): https://posthog.com → sign up (US cloud) → create a project → Settings → Project → **Project API key** (`phc_…`) → `NEXT_PUBLIC_POSTHOG_KEY`, and `NEXT_PUBLIC_ANALYTICS_PROVIDER=posthog`. In project settings turn **Discard client IP data** on. Optional but needed for account deletion to reach PostHog: Settings → User → Personal API keys → new key with scope **person: write** → `POSTHOG_PERSONAL_API_KEY`, plus the numeric **Project ID** → `POSTHOG_PROJECT_ID`.
+- **Mixpanel** (to switch back: set `NEXT_PUBLIC_ANALYTICS_PROVIDER=mixpanel`): https://mixpanel.com → create a project (US or EU data residency) → Project settings → token → `NEXT_PUBLIC_MIXPANEL_TOKEN` and `MIXPANEL_TOKEN` (same value).
 - **GitHub Actions secrets** (repo → Settings → Secrets and variables → Actions): `APP_URL` = Vercel URL, `CRON_SECRET` = same as Vercel.
 
 ## Done when

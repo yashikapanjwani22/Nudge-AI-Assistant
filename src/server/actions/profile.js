@@ -5,7 +5,8 @@ import { refresh } from 'next/cache';
 import { requireOnboardedUser, requireUser } from '@/server/auth';
 import { disconnectGmail } from '@/server/services/gmail-account';
 import { deleteAccount } from '@/server/services/account';
-import { track, updatePerson } from '@/lib/analytics/server';
+import { completeOnboarding } from '@/server/services/profile';
+import { updatePerson } from '@/lib/analytics/server';
 import {
   deleteAccountSchema,
   formDataToObject,
@@ -49,37 +50,12 @@ export async function completeOnboardingAction(_prev, formData) {
   const modeError = approvalModeError(v.approvalMode, profile);
   if (modeError) return { ...modeError, values };
 
-  const { error } = await supabase
-    .from('profiles')
-    .update({
-      full_name: v.fullName,
-      business_name: v.businessName ?? null,
-      timezone: v.timeZone,
-      default_tone: v.defaultTone,
-      approval_mode: v.approvalMode,
-      baseline_invoices_per_month: v.baselineInvoicesPerMonth,
-      baseline_days_late: v.baselineDaysLate,
-      current_invoice_tool: v.currentInvoiceTool,
-      onboarded_at: new Date().toISOString(),
-    })
-    .eq('id', profile.id);
-  if (error) {
+  try {
+    await completeOnboarding(supabase, profile, v);
+  } catch (error) {
     console.error('[completeOnboardingAction]', error);
     return { ok: false, message: GENERIC_ERROR };
   }
-  track('onboarding_completed', profile, {
-    baseline_days_late: v.baselineDaysLate,
-    baseline_invoices_per_month: v.baselineInvoicesPerMonth,
-    current_invoice_tool: v.currentInvoiceTool,
-    default_tone: v.defaultTone,
-  });
-  updatePerson(profile.id, {
-    set: {
-      approval_mode: v.approvalMode,
-      gmail_connected: profile.gmail_connected,
-      baseline_days_late: v.baselineDaysLate,
-    },
-  });
   redirect('/dashboard?welcome=1');
 }
 

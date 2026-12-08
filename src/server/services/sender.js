@@ -2,7 +2,7 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { GmailAuthError, GmailSendError, sendGmail } from '@/server/gmail';
 import { gmailAccessTokenFor } from '@/server/services/gmail-account';
-import { track } from '@/lib/analytics/server';
+import { actorFor, track } from '@/lib/analytics/server';
 import { dateInTz, diffDays } from '@/lib/dates';
 
 /**
@@ -19,7 +19,7 @@ const RETRY_DELAY_MS = 60 * 60 * 1000;
 
 /**
  * @typedef {{ id: string, invoice_id: string, user_id: string, step: number, subject: string, body: string, edited: boolean, edit_distance_pct: number | null }} ClaimedReminder
- * @typedef {{ id: string, full_name: string | null, business_name: string | null, timezone: string, approval_mode: 'review' | 'auto', gmail_connected: boolean, gmail_email: string | null, is_demo: boolean }} SenderProfile
+ * @typedef {{ id: string, full_name: string | null, business_name: string | null, timezone: string, approval_mode: 'review' | 'auto', gmail_connected: boolean, gmail_email: string | null, is_demo: boolean, is_synthetic?: boolean }} SenderProfile
  * @typedef {{ id: string, source: string, due_date: string, clients: { name: string, email: string } | null }} SenderInvoice
  * @typedef {{ sent: number, pendingApproval: number, skipped: number, deferred: number, failed: number, retryLater: number }} TickCounts
  */
@@ -29,36 +29,33 @@ const db = () => createAdminClient();
 /**
  * Analytics for a reminder that went out (any channel).
  * @param {ClaimedReminder} reminder
- * @param {Pick<SenderProfile, 'id' | 'timezone' | 'is_demo'>} profile
+ * @param {Pick<SenderProfile, 'id' | 'timezone' | 'is_demo' | 'is_synthetic'>} profile
  * @param {Pick<SenderInvoice, 'source' | 'due_date'>} invoice
  * @param {'gmail' | 'manual'} channel
  */
 function trackSent(reminder, profile, invoice, channel) {
-  track(
-    'reminder_sent',
-    { id: profile.id, is_demo: profile.is_demo || invoice.source === 'demo' },
-    {
-      step: reminder.step,
-      channel,
-      days_overdue: diffDays(invoice.due_date, dateInTz(new Date(), profile.timezone)),
-      edited: reminder.edited,
-    },
-  );
+  track('reminder_sent', actorFor(profile, invoice.source), {
+    step: reminder.step,
+    channel,
+    days_overdue: diffDays(invoice.due_date, dateInTz(new Date(), profile.timezone)),
+    edited: reminder.edited,
+  });
 }
 
 /**
  * The user approved this text (Approve & send, or "I sent it"): feeds the AI-quality metric.
  * @param {ClaimedReminder} reminder
- * @param {Pick<SenderProfile, 'id' | 'is_demo'>} profile
+ * @param {Pick<SenderProfile, 'id' | 'is_demo' | 'is_synthetic'>} profile
  * @param {Pick<SenderInvoice, 'source'>} invoice
  * @param {'gmail' | 'manual'} channel
  */
 function trackApproved(reminder, profile, invoice, channel) {
-  track(
-    'reminder_approved',
-    { id: profile.id, is_demo: profile.is_demo || invoice.source === 'demo' },
-    { step: reminder.step, edited: reminder.edited, edit_distance_pct: reminder.edit_distance_pct, channel },
-  );
+  track('reminder_approved', actorFor(profile, invoice.source), {
+    step: reminder.step,
+    edited: reminder.edited,
+    edit_distance_pct: reminder.edit_distance_pct,
+    channel,
+  });
 }
 
 /** Writes the outcome of a claimed reminder, only while it is still ours. */
@@ -145,7 +142,9 @@ export async function processDueReminders({ limit = 50 } = {}) {
     admin.from('invoices').select('id, source, due_date, clients(name, email)').in('id', invoiceIds),
     admin
       .from('profiles')
-      .select('id, full_name, business_name, timezone, approval_mode, gmail_connected, gmail_email, is_demo')
+      .select(
+        'id, full_name, business_name, timezone, approval_mode, gmail_connected, gmail_email, is_demo, is_synthetic',
+      )
       .in('id', userIds),
     admin
       .from('reminders')
@@ -218,7 +217,9 @@ export async function sendReminderNow(userId, reminderId) {
   const admin = db();
   const { data: profile } = await admin
     .from('profiles')
-    .select('id, full_name, business_name, timezone, approval_mode, gmail_connected, gmail_email, is_demo')
+    .select(
+      'id, full_name, business_name, timezone, approval_mode, gmail_connected, gmail_email, is_demo, is_synthetic',
+    )
     .eq('id', userId)
     .single();
   if (!profile?.gmail_connected)
@@ -266,7 +267,7 @@ export async function markReminderSentManually(userId, reminderId) {
 
   const admin = db();
   const [{ data: profile }, { data: invoice }] = await Promise.all([
-    admin.from('profiles').select('id, timezone, is_demo').eq('id', userId).single(),
+    admin.from('profiles').select('id, timezone, is_demo, is_synthetic').eq('id', userId).single(),
     admin.from('invoices').select('source, due_date').eq('id', reminder.invoice_id).single(),
   ]);
   if (profile && invoice) {

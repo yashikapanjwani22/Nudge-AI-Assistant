@@ -61,6 +61,7 @@ export async function draftReminders(input, userId) {
     result = await generateJson({
       kind: 'draft',
       userId,
+      budgetMs: 15_000, // the user is waiting on Save; templates take over after this
       schema,
       check: (d) =>
         contexts.every((c) => d.drafts.some((x) => x.step === c.step))

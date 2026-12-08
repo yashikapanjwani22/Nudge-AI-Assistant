@@ -29,7 +29,7 @@ AI payment-reminder assistant for freelancers. Nudge **does not create invoices*
 | LLM                 | Gemini Flash-Lite (default) / Groq (fallback) behind `src/lib/llm`                |
 | Email               | Gmail API (`gmail.send` only) for reminders · Brevo for the daily digest          |
 | Scheduler           | GitHub Actions hourly → `POST /api/cron/process-reminders`                        |
-| Analytics           | Mixpanel: browser SDK via a first-party `/mp` rewrite + server HTTP ingestion     |
+| Analytics           | PostHog (Mixpanel ready behind the same API): first-party proxy + server capture  |
 | Hosting             | Vercel Hobby                                                                      |
 
 ## Project structure
@@ -42,6 +42,8 @@ research/               sources.csv, codebook, theme analysis, personas, intervi
 scripts/
   ai-eval/              extraction + drafting eval against SYNTHETIC invoice fixtures
   checks/               live checks against the real project (throwaway users only)
+  cohort/               SYNTHETIC test cohort: behaviour model, seed, advance, cleanup
+  report/               funnel report from the database
   lib/app-loader.mjs    lets plain Node scripts import app modules
 supabase/
   migrations/           schema, RLS, SQL functions (atomic claim, digest), storage policies, grants
@@ -89,6 +91,10 @@ Apply the database schema: Supabase → SQL Editor → run each file in `supabas
 | `npm run test:db`                 | Every migration on in-process Postgres (PGlite): RLS, claims |
 | `npm run ai:eval`                 | Extraction + drafting eval → `docs/ai-eval.md`               |
 | `npm run check:delete-account`    | Live delete-account check with a throwaway anonymous user    |
+| `npm run cohort:seed`             | 30 SYNTHETIC test users through the real flows (`--reset`)   |
+| `npm run cohort:advance`          | A later day for the cohort: due reminders sent, some paid    |
+| `npm run cohort:cleanup`          | Delete every synthetic account and its data                  |
+| `npm run report:funnel`           | Activation funnel from the DB (real users; `--synthetic`)    |
 | `npm run research:build`          | Rebuild `research/sources.csv` + theme stats                 |
 
 ## Privacy and honesty
@@ -98,3 +104,4 @@ Apply the database schema: Supabase → SQL Editor → run each file in `supabas
 - Every quote in `research/sources.csv` is verbatim from a public page, with URL and date. No usernames are stored.
 - Interview transcripts and the usability review are **SYNTHETIC** (AI personas), labelled as such everywhere.
 - Demo data is labelled **DEMO DATA** and excluded from stats and analytics (`is_demo=true`).
+- The Stage 10 test cohort is **SYNTHETIC**: flagged `is_synthetic`, tagged in analytics, never emailed, and removable with `npm run cohort:cleanup`. See [`docs/iteration-log.md`](docs/iteration-log.md).

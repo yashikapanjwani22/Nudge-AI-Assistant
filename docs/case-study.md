@@ -3,7 +3,7 @@
 **Role:** product manager and builder (solo, with an AI coding assistant) · **Timeline:** December 2026 · **Status:** live beta, pre-launch metrics only
 **Live:** https://nudge-ai-assistant.vercel.app · **Code and docs:** this repository
 
-> Results marked _[after launch]_ are placeholders. Fill them from real data in Stage 10; don't estimate them.
+> Results marked _[after launch]_ are placeholders. Fill them from real data; don't estimate them. Section 8 is a SYNTHETIC rehearsal, labelled as such.
 
 ## 1. The problem
 
@@ -70,6 +70,15 @@ Prioritization: RICE across 17 candidate features ([prioritization.md](prioritiz
 - **Design AI features for failure:** every AI step has a non-AI path (templates, typing it in, manual sending), plus a per-user limit so one person can't use up the shared free quota.
 - **Honesty is a feature:** synthetic research and the usability walkthrough are labelled as such, and demo data is excluded from every metric.
 
-## 8. Next _[update after Stage 10]_
+## 8. Post-launch loop: rehearsed on a SYNTHETIC cohort
 
-The biggest funnel drop-off and the two improvements shipped in response go here, from real data.
+Before real users, I ran the full Stage 10 loop on **30 SYNTHETIC test freelancers** (12 Maya, 11 Arjun, 7 Sam) driven through the real code: real AI calls, database rules and analytics, tagged `is_synthetic` so they can be filtered. Details in [iteration-log.md](iteration-log.md).
+
+- **Funnel (assumption-driven):** 30 signed up → 25 onboarded → 20 added an invoice → 7 of 13 eligible sent their first reminder. The biggest drop was **sending the first reminder**.
+- **Measured, real:** median save 2.3 s, but one AI call **hung for 44 s** despite a 15 s timeout, and a Gemini **503** failed a PDF read because only timeouts were retried. Reading the code also showed that an overdue invoice's first reminder waited for the next morning, and Approve & send stayed hidden until then.
+- **Shipped:**
+  1. A "send it now" prompt for overdue invoices that haven't been chased.
+  2. A hard time budget on every AI call (15 s drafting, 40 s PDF) with one retry when the model is busy.
+  - Both have unit tests and were checked live.
+
+**What this does and doesn't show:** it proves the loop and found real reliability bugs and a real UX gap. It doesn't show how real freelancers behave, because the drop-offs come from my stated assumptions. The same report (`npm run report:funnel`) runs on real users after launch, and the results table above stays _[after launch]_ until then.

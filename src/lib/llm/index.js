@@ -2,7 +2,8 @@ import 'server-only';
 import { after } from 'next/server';
 import { serverEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { LlmError, geminiJson, groqJson } from './providers';
+import { geminiJson, groqJson } from './providers';
+import { LlmError, MIN_ATTEMPT_MS, retryDelayMs, withDeadline } from './retry';
 
 /**
  * Provider-agnostic JSON generation with fallback.
@@ -32,24 +33,38 @@ function providerOrder() {
  * @param {(provider: 'gemini' | 'groq') => Promise<import('./providers').JsonRequest>} opts.build request per provider (e.g. PDF for Gemini, text for Groq)
  * @param {import('zod').ZodType<T>} opts.schema
  * @param {(data: T) => string | null} [opts.check] returns a problem description, or null when fine
+ * @param {number} [opts.budgetMs] hard limit for the whole call, retries included; the caller's fallback runs after it
  * @returns {Promise<{ data: T, provider: 'gemini' | 'groq', model: string, latencyMs: number }>}
  */
-export async function generateJson({ kind, userId, build, schema, check }) {
+export async function generateJson({ kind, userId, build, schema, check, budgetMs = 20_000 }) {
   const order = providerOrder();
   if (!order.length) throw new LlmError('No LLM provider is configured', { retryable: false });
   if (userId) await assertUnderDailyLimit(userId);
 
+  const deadline = Date.now() + budgetMs;
   /** @type {string[]} */
   const errors = [];
-  let lastTimedOut = false;
-  // Each provider gets a second attempt after a timeout (Gemini occasionally stalls), then the next provider.
-  const attempts = order.flatMap((p) => [p, p]);
-  for (const [i, provider] of attempts.entries()) {
-    if (i % 2 === 1 && !lastTimedOut) continue;
+  // Each provider gets one more attempt after a transient failure (timeout, network,
+  // 429, 5xx), then the next provider, all inside the time budget.
+  const attempts = order.flatMap((p) => [
+    { provider: p, retry: false },
+    { provider: p, retry: true },
+  ]);
+  let retryDelay = /** @type {number | null} */ (null);
+  for (const { provider, retry } of attempts) {
+    if (retry && retryDelay === null) continue;
+    if (retry && retryDelay) await new Promise((r) => setTimeout(r, retryDelay));
+    const msLeft = deadline - Date.now();
+    if (msLeft < MIN_ATTEMPT_MS) {
+      errors.push(`${provider}: time budget used up`);
+      break;
+    }
     const started = performance.now();
     let model = provider === 'gemini' ? serverEnv().GEMINI_MODEL : serverEnv().GROQ_MODEL;
     try {
-      const res = await PROVIDERS[provider](await build(provider));
+      const req = await build(provider);
+      const timeoutMs = Math.min(req.timeoutMs, msLeft);
+      const res = await withDeadline(PROVIDERS[provider]({ ...req, timeoutMs }), timeoutMs + 500, provider);
       model = res.model;
       const parsed = schema.safeParse(res.json);
       if (!parsed.success) throw new LlmError(`schema: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
@@ -73,8 +88,8 @@ export async function generateJson({ kind, userId, build, schema, check }) {
       const latencyMs = Math.round(performance.now() - started);
       logCall({ userId, kind, provider, model, latencyMs, success: false, error: message });
       errors.push(`${provider}: ${message}`);
-      lastTimedOut = error instanceof LlmError && error.status === 'timeout';
       if (error instanceof LlmError && !error.retryable) break;
+      retryDelay = retry ? null : retryDelayMs(error);
     }
   }
   throw new LlmError(`All LLM providers failed – ${errors.join(' | ')}`, { retryable: false });

@@ -94,6 +94,7 @@ export async function extractInvoice(pdf, userId) {
   const { data, provider, latencyMs } = await generateJson({
     kind: 'extract',
     userId,
+    budgetMs: 40_000, // reading a PDF is slower; the user can type the details in after this
     schema: raw,
     build: async (p) => ({
       system: SYSTEM,

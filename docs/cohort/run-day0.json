@@ -1,0 +1,568 @@
+{
+  "label": "SYNTHETIC",
+  "seed": 20261207,
+  "ranAt": "2026-12-07T07:18:33.177Z",
+  "results": [
+    {
+      "user": "arjun-01",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "extract": {
+            "fixture": "1-clean-usd",
+            "ok": true,
+            "ms": 2719,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2998,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        },
+        {
+          "n": 2,
+          "extract": {
+            "fixture": "2-inr-gst-total",
+            "ok": true,
+            "ms": 4274,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2671,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "arjun-02",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": false
+    },
+    {
+      "user": "arjun-03",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "extract": {
+            "fixture": "3-eur-net30",
+            "ok": true,
+            "ms": 3415,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2809,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "sentToday": true
+        },
+        {
+          "n": 2,
+          "extract": {
+            "fixture": "4-gbp-two-emails",
+            "ok": true,
+            "ms": 2745,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2271,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "sam-01",
+      "persona": "P3 Sam",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2027,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": false
+        }
+      ]
+    },
+    {
+      "user": "maya-01",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2289,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ],
+      "feedback": 5
+    },
+    {
+      "user": "arjun-04",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2008,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": false
+        },
+        {
+          "n": 2,
+          "source": "manual",
+          "saveMs": 2075,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "regenerated": {
+            "tone": "firm",
+            "aiGenerated": true
+          },
+          "edited": true,
+          "sentToday": true
+        }
+      ]
+    },
+    {
+      "user": "arjun-05",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2446,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "sentToday": true
+        }
+      ],
+      "feedback": 4
+    },
+    {
+      "user": "maya-02",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2056,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "sentToday": true
+        }
+      ]
+    },
+    {
+      "user": "maya-03",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2229,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "maya-04",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": false
+    },
+    {
+      "user": "maya-05",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "extract": {
+            "fixture": "5-injection",
+            "ok": true,
+            "ms": 3174,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2663,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "regenerated": {
+            "tone": "friendly",
+            "aiGenerated": true
+          },
+          "edited": true
+        }
+      ]
+    },
+    {
+      "user": "arjun-06",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "extract": {
+            "fixture": "1-clean-usd",
+            "ok": true,
+            "ms": 2496,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2449,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": false,
+          "sentToday": true
+        }
+      ]
+    },
+    {
+      "user": "sam-02",
+      "persona": "P3 Sam",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 1889,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "maya-06",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2450,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "regenerated": {
+            "tone": "friendly",
+            "aiGenerated": true
+          }
+        },
+        {
+          "n": 2,
+          "source": "manual",
+          "saveMs": 2011,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "edited": true,
+          "sentToday": true
+        }
+      ],
+      "feedback": 5
+    },
+    {
+      "user": "sam-03",
+      "persona": "P3 Sam",
+      "onboarded": false
+    },
+    {
+      "user": "arjun-07",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2015,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "sentToday": true
+        },
+        {
+          "n": 2,
+          "extract": {
+            "fixture": "2-inr-gst-total",
+            "ok": true,
+            "ms": 2685,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2524,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ],
+      "feedback": 4
+    },
+    {
+      "user": "arjun-08",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2059,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        },
+        {
+          "n": 2,
+          "extract": {
+            "fixture": "3-eur-net30",
+            "ok": true,
+            "ms": 3030,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 2473,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "maya-07",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2825,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": false
+        }
+      ]
+    },
+    {
+      "user": "sam-04",
+      "persona": "P3 Sam",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2349,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ],
+      "feedback": 4
+    },
+    {
+      "user": "maya-08",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "extract": {
+            "fixture": "4-gbp-two-emails",
+            "ok": true,
+            "ms": 3139,
+            "fieldsFilledByUser": []
+          },
+          "source": "pdf",
+          "saveMs": 3413,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "maya-09",
+      "persona": "P1 Maya",
+      "onboarded": false
+    },
+    {
+      "user": "arjun-09",
+      "persona": "P2 Arjun",
+      "onboarded": false
+    },
+    {
+      "user": "maya-10",
+      "persona": "P1 Maya",
+      "onboarded": false
+    },
+    {
+      "user": "maya-11",
+      "persona": "P1 Maya",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 2303,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "edited": true
+        },
+        {
+          "n": 2,
+          "source": "manual",
+          "saveMs": 2665,
+          "overdue": true,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "arjun-10",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": false
+    },
+    {
+      "user": "sam-05",
+      "persona": "P3 Sam",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "extract": {
+            "fixture": "5-injection",
+            "ok": false,
+            "ms": 1875,
+            "message": "We couldn’t read this PDF right now. Please type the details in."
+          },
+          "source": "manual",
+          "saveMs": 2209,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true,
+          "regenerated": {
+            "tone": "friendly",
+            "aiGenerated": true
+          },
+          "edited": true
+        }
+      ],
+      "feedback": 4
+    },
+    {
+      "user": "arjun-11",
+      "persona": "P2 Arjun",
+      "onboarded": true,
+      "activated": true,
+      "invoices": [
+        {
+          "n": 1,
+          "source": "manual",
+          "saveMs": 1969,
+          "overdue": false,
+          "aiDrafts": 3,
+          "drafts": 3,
+          "reviewed": true
+        },
+        {
+          "n": 2,
+          "source": "manual",
+          "saveMs": 44949,
+          "overdue": false,
+          "aiDrafts": 0,
+          "drafts": 3,
+          "reviewed": true
+        }
+      ]
+    },
+    {
+      "user": "sam-06",
+      "persona": "P3 Sam",
+      "onboarded": true,
+      "activated": false
+    },
+    {
+      "user": "sam-07",
+      "persona": "P3 Sam",
+      "onboarded": true,
+      "activated": false
+    },
+    {
+      "user": "maya-12",
+      "persona": "P1 Maya",
+      "onboarded": false
+    }
+  ]
+}

@@ -283,4 +283,71 @@
 2. Set an analytics token (Mixpanel when activated, or switch to PostHog).
 3. Optionally move the Brevo sender to a domain you control.
 
-**Not verified:** the Google OAuth publishing status (the console tab closed before I could check; it was set to Testing during setup).
+**Update (2026-12-07):** the user published the Google OAuth app (Testing → In production). This is the user's report; I haven't checked it with an account that isn't a test user.
+
+## Stage 10 – Post-launch loop, rehearsed on a SYNTHETIC cohort (2026-12-07)
+
+The user asked to run Stage 10 now on 20–25 test users (raised to 30), **not** marked demo, so they show in Mixpanel and can be named as synthetic profiles. Details and numbers: [`docs/iteration-log.md`](iteration-log.md).
+
+**Done**
+
+- **Migration `20261207000006_synthetic_cohort.sql`** (applied by the user):
+  - Adds `profiles.is_synthetic`, which users can't write.
+  - The digest skips synthetic accounts.
+  - New DB test (11/11 pass).
+- **Analytics:** `actorFor()` builds every event's identity; events carry `is_synthetic`.
+- **Refactor:** the logic of onboarding, mark paid, "Did Nudge help?", PDF extraction, draft edit/rewrite and feedback moved into `src/server/services/*`. Actions keep only auth, validation and redirects, so the app and the cohort script run identical code.
+- **Scripts:**
+  - `cohort:seed`: 30 users, seeded; ran today, AI calls paced for the free tier.
+  - `cohort:advance`: later days.
+  - `cohort:cleanup`: deletes the cohort.
+  - `report:funnel`: DB funnel for real users or `--synthetic`.
+- **Funnel (SYNTHETIC, assumption-driven):** 30 → 25 onboarded → 20 activated → 7 of 13 eligible sent the first reminder. Biggest drop: sending the first reminder.
+- **Measured findings:**
+  - One AI draft hung for 44 s despite a 15 s timeout (save took 45 s).
+  - A Gemini 503 failed a PDF read because only timeouts were retried.
+  - Overdue invoices couldn't be sent until the next 9 a.m. slot.
+- **Improvement 1:** "send it now" prompt and Approve & send on the first reminder of an overdue, un-chased invoice (`src/lib/reminders/send-now.js`, 6 tests).
+- **Improvement 2:** a hard time budget per AI call (15 s drafting, 40 s PDF) and one retry on transient failures (`src/lib/llm/retry.js`, 4 tests).
+- Docs: iteration log, case study §8, tracking plan (`is_synthetic`), README.
+
+**Verified**
+
+- Lint, format, build; unit tests 39/39; DB tests 11/11.
+- Browser (local), on a fresh demo invoice 10 days overdue: the note and "Ready now" label appear. On an invoice whose first reminder was sent, they don't. The throwaway demo account was deleted.
+- Live draft through the new retry path: Gemini, 2.8 s.
+
+**Not done / deviations**
+
+- Mixpanel is still pending, so today's cohort events weren't sent. After activation: `npm run cohort:seed -- --reset`.
+- Script fidelity bug: two persona edits sometimes didn't change the text (3 edited instead of 5). Fixed for future runs; recorded numbers left as they are.
+- Not deployed yet: the improvements are local until committed and pushed.
+
+## Analytics moved to PostHog (2026-12-08)
+
+The Mixpanel account is still under review, so the user asked to switch to PostHog now and move back when Mixpanel arrives (about 15 days).
+
+**Done**
+
+- `src/lib/analytics/` keeps one API. Providers live in `providers/` (server) and `browser/` (client); `NEXT_PUBLIC_ANALYTICS_PROVIDER` picks `posthog` | `mixpanel` | `none`, so switching back is configuration only.
+- PostHog setup:
+  - Server: capture API (`/batch/`) with `$geoip_disable`.
+  - Browser: posthog-js lazy-loaded via the first-party `/ingest` rewrite, with autocapture, pageviews, session recording, surveys, flags and remote scripts off.
+  - Account deletion: deletes the person when `POSTHOG_PERSONAL_API_KEY` is set (not set yet, see below).
+- PostHog project 799864 (US Cloud): public project token and project ID in `.env.local`. **Discard client IP data** turned on.
+- `npm run cohort:backfill`: rebuilt the 30-user SYNTHETIC cohort's events from the database with their original 2026-12-07 timestamps (`backfilled: true`).
+- Fixed: `dashboard_viewed` was tracked twice per page view in development (Strict Mode double effect).
+- Privacy page names PostHog. Updated the tracking plan (PostHog dashboard steps), setup checklist, launch plan and README.
+
+**Verified (live)**
+
+- PostHog ingested all 197 backfilled events: sign_up 30, onboarding 25, invoice_added 28, drafts 84, extracted 10, approved/sent 7 each, feedback 6, all `is_synthetic = true`. Person properties (`persona`, `is_synthetic`, `signup_date`) present.
+- Browser: one `POST /ingest/e/` → 200, no flag/recording requests. `$identify` and `dashboard_viewed` arrived with `origin = web`, `environment = development`, no country.
+- The first 3 events (before the IP setting) stored the client IP. After the setting, `$ip` is empty. Those 3 events are the user's own local dev session.
+- Lint, tests 39/39, build.
+
+**Not done**
+
+- `POSTHOG_PERSONAL_API_KEY` (secret, the user creates it), so account deletion doesn't reach PostHog yet. The `bulk_delete` call is untested until then.
+- Vercel env vars and a deploy, so production still sends nothing.
+- PostHog dashboards not built yet.

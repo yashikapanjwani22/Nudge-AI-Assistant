@@ -13,6 +13,10 @@ const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(20),
   NEXT_PUBLIC_APP_URL: z.url().default('http://localhost:3000'),
+  // Analytics: which provider receives events. Unset = whichever has a key (PostHog first).
+  NEXT_PUBLIC_ANALYTICS_PROVIDER: z.enum(['posthog', 'mixpanel', 'none']).optional(),
+  NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(), // project API key (public by design, phc_…)
+  NEXT_PUBLIC_POSTHOG_REGION: z.enum(['us', 'eu']).default('us'),
   NEXT_PUBLIC_MIXPANEL_TOKEN: z.string().optional(),
   NEXT_PUBLIC_APP_ENV: z.enum(['development', 'preview', 'production']).default('development'),
 });
@@ -21,9 +25,25 @@ export const publicEnv = publicSchema.parse({
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  NEXT_PUBLIC_ANALYTICS_PROVIDER: process.env.NEXT_PUBLIC_ANALYTICS_PROVIDER || undefined,
+  NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY || undefined,
+  NEXT_PUBLIC_POSTHOG_REGION: process.env.NEXT_PUBLIC_POSTHOG_REGION || undefined,
   NEXT_PUBLIC_MIXPANEL_TOKEN: process.env.NEXT_PUBLIC_MIXPANEL_TOKEN || undefined,
   NEXT_PUBLIC_APP_ENV: process.env.NEXT_PUBLIC_APP_ENV || undefined,
 });
+
+/**
+ * The analytics provider in use, or null when none is configured (tracking is a no-op).
+ * @returns {'posthog' | 'mixpanel' | null}
+ */
+export function analyticsProvider() {
+  const chosen = publicEnv.NEXT_PUBLIC_ANALYTICS_PROVIDER;
+  if (chosen === 'none') return null;
+  if (chosen === 'posthog') return publicEnv.NEXT_PUBLIC_POSTHOG_KEY ? 'posthog' : null;
+  if (chosen === 'mixpanel') return publicEnv.NEXT_PUBLIC_MIXPANEL_TOKEN ? 'mixpanel' : null;
+  if (publicEnv.NEXT_PUBLIC_POSTHOG_KEY) return 'posthog';
+  return publicEnv.NEXT_PUBLIC_MIXPANEL_TOKEN ? 'mixpanel' : null;
+}
 
 const serverSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
@@ -47,6 +67,10 @@ const serverSchema = z.object({
   MIXPANEL_TOKEN: z.string().optional(),
   // US by default; EU-residency projects use https://api-eu.mixpanel.com
   MIXPANEL_API_HOST: z.url().default('https://api.mixpanel.com'),
+  // Optional, server only: lets "Delete my account" delete the PostHog person.
+  // A personal API key with the person:write scope, and the numeric project ID.
+  POSTHOG_PERSONAL_API_KEY: z.string().optional(),
+  POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
 });
 
 /** @type {z.infer<typeof serverSchema> | undefined} */

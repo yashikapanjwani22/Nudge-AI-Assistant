@@ -14,11 +14,12 @@ import { approveAndSendAction, markSentManuallyAction, skipReminderAction } from
  *   client: { name: string, email: string },
  *   gmailConnected: boolean,
  *   isDemo: boolean,
- * }} props
+ *   sendNow?: boolean,
+ * }} props `sendNow`: the invoice is already overdue, so this reminder can go before its slot
  */
-export function ReminderSendActions({ reminder, client, gmailConnected, isDemo }) {
+export function ReminderSendActions({ reminder, client, gmailConnected, isDemo, sendNow = false }) {
   const [pending, startTransition] = useTransition();
-  const due = reminder.status === 'pending_approval';
+  const due = reminder.status === 'pending_approval' || sendNow;
   const mailto = `mailto:${encodeURIComponent(client.email)}?subject=${encodeURIComponent(reminder.subject)}&body=${encodeURIComponent(reminder.body.replace(/\r?\n/g, '\r\n'))}`;
 
   /** @param {() => Promise<{ ok: boolean, message?: string }>} action @param {string} success */

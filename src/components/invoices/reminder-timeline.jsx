@@ -7,9 +7,9 @@ import { ReminderSendActions } from './reminder-send-actions';
 /**
  * Reminder sequence for one invoice. Drafts that haven't gone out can be rewritten
  * in another tone or edited; sent and cancelled ones are read-only.
- * @param {{ reminders: Array<{ id: string, step: number, status: string, channel: string | null, scheduled_for: string, sent_at: string | null, subject: string, body: string, tone: 'friendly' | 'balanced' | 'firm', ai_generated: boolean, edited: boolean, error: string | null }>, timeZone: string, client: { name: string, email: string }, gmailConnected: boolean, isDemo: boolean }} props
+ * @param {{ reminders: Array<{ id: string, step: number, status: string, channel: string | null, scheduled_for: string, sent_at: string | null, subject: string, body: string, tone: 'friendly' | 'balanced' | 'firm', ai_generated: boolean, edited: boolean, error: string | null }>, timeZone: string, client: { name: string, email: string }, gmailConnected: boolean, isDemo: boolean, sendNowId?: string | null }} props
  */
-export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, isDemo }) {
+export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, isDemo, sendNowId = null }) {
   const when = (iso) =>
     new Intl.DateTimeFormat('en', {
       timeZone,
@@ -51,7 +51,11 @@ export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, 
               </span>
               <ReminderStatusBadge status={r.status} />
               <span className="text-muted-foreground">
-                {r.sent_at ? `Sent ${when(r.sent_at)}` : when(r.scheduled_for)}
+                {r.sent_at
+                  ? `Sent ${when(r.sent_at)}`
+                  : r.id === sendNowId
+                    ? `Ready now · otherwise ${when(r.scheduled_for)}`
+                    : when(r.scheduled_for)}
                 {r.channel && ` · ${r.channel === 'gmail' ? 'Gmail' : 'sent manually'}`}
               </span>
             </div>
@@ -78,6 +82,7 @@ export function ReminderTimeline({ reminders, timeZone, client, gmailConnected, 
                     client={client}
                     gmailConnected={gmailConnected}
                     isDemo={isDemo}
+                    sendNow={r.id === sendNowId}
                   />
                 </>
               ) : (

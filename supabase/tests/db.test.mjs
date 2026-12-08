@@ -184,6 +184,19 @@ describe('daily digest', () => {
     assert.equal([a.rows[0].won, b.rows[0].won].filter(Boolean).length, 1, 'exactly one run wins the digest');
     assert.equal((await service('select * from public.users_due_for_digest()')).rows.length, 0);
   });
+
+  test('synthetic accounts are never sent a digest, and users cannot flag themselves', async () => {
+    await db.query(
+      `update public.profiles set digest_last_sent_on = null, is_synthetic = true where id = $1`,
+      [U1],
+    );
+    assert.equal((await service('select * from public.users_due_for_digest()')).rows.length, 0);
+    await assert.rejects(
+      user(U2, `update public.profiles set is_synthetic = true where id = '${U2}'`),
+      /permission denied/,
+    );
+    await db.query(`update public.profiles set is_synthetic = false where id = $1`, [U1]);
+  });
 });
 
 describe('row-level security', () => {

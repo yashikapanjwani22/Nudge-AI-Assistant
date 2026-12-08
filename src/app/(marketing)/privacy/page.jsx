@@ -63,9 +63,10 @@ export default function PrivacyPage() {
           your OK (client name, invoice number, amount). It goes only to you.
         </li>
         <li>
-          <strong>Mixpanel</strong>: product analytics. It receives a random account ID and what you did (for
+          <strong>PostHog</strong>: product analytics. It receives a random account ID and what you did (for
           example &ldquo;invoice added&rdquo;), with amounts only as ranges. Never your email, your
-          clients&apos; names or emails, invoice numbers, or email text. Location tracking is turned off.
+          clients&apos; names or emails, invoice numbers, or email text. Location tracking, session recording
+          and automatic click tracking are turned off.
         </li>
       </ul>
 
@@ -78,9 +79,9 @@ export default function PrivacyPage() {
       <h2>Deleting your data</h2>
       <p>
         <strong>Settings → Delete my account</strong> removes your account, clients, invoices, reminders,
-        feedback and uploaded PDFs, revokes Nudge&apos;s Gmail access at Google, and asks Mixpanel to delete
-        your analytics profile. It takes effect immediately and can&apos;t be undone. Emails already delivered
-        stay in your Gmail and your clients&apos; inboxes.
+        feedback and uploaded PDFs, revokes Nudge&apos;s Gmail access at Google, and asks PostHog to delete
+        your analytics profile and events. It takes effect immediately and can&apos;t be undone. Emails
+        already delivered stay in your Gmail and your clients&apos; inboxes.
       </p>
       <p>
         You can also disconnect Gmail on its own in Settings, or remove Nudge at{' '}

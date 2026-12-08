@@ -3,8 +3,11 @@ import { planReminders } from '@/lib/reminders/schedule';
 import { draftFromTemplate } from '@/lib/reminders/templates';
 import { draftReminders } from '@/lib/llm/draft-reminders';
 import { dateInTz, diffDays } from '@/lib/dates';
-import { track, updatePerson } from '@/lib/analytics/server';
+import { actorFor, track, updatePerson } from '@/lib/analytics/server';
 import { amountUsdBucket, toUsd } from '@/lib/analytics/shared';
+import { LOW_CONFIDENCE, extractInvoice } from '@/lib/llm/extract-invoice';
+import { LlmError } from '@/lib/llm/retry';
+import { OPEN_REMINDER_STATUSES } from '@/server/queries/invoices';
 
 /**
  * @typedef {import('@supabase/supabase-js').SupabaseClient} SupabaseClient
@@ -123,7 +126,7 @@ export async function createInvoiceWithReminders(supabase, profile, input, meta)
  * @param {number | null} latencyMs
  */
 function trackInvoiceAdded(profile, input, source, drafts, provider, latencyMs) {
-  const actor = { id: profile.id, is_demo: profile.is_demo || source === 'demo' };
+  const actor = actorFor(profile, source);
   track('invoice_added', actor, {
     source,
     currency: input.currency,
@@ -141,4 +144,127 @@ function trackInvoiceAdded(profile, input, source, drafts, provider, latencyMs) 
     });
   }
   if (!actor.is_demo) updatePerson(profile.id, { add: { invoices_count: 1 } });
+}
+
+/**
+ * F7 – marks an unpaid invoice paid on `paidOn` (validated, not in the future). The
+ * database trigger cancels every reminder not yet sent.
+ * @param {SupabaseClient} supabase user-scoped client
+ * @param {Profile} profile
+ * @param {{ invoiceId: string, paidOn: string }} input
+ * @returns {Promise<{ cancelled: number } | null>} null if the invoice was already closed
+ */
+export async function markInvoicePaid(supabase, profile, { invoiceId, paidOn }) {
+  const { data: reminders } = await supabase.from('reminders').select('status').eq('invoice_id', invoiceId);
+  const cancelled = (reminders ?? []).filter((r) => OPEN_REMINDER_STATUSES.includes(r.status)).length;
+  const sentBefore = (reminders ?? []).filter((r) => r.status === 'sent').length;
+
+  const { data, error } = await supabase
+    .from('invoices')
+    .update({ status: 'paid', paid_at: `${paidOn}T12:00:00Z` })
+    .eq('id', invoiceId)
+    .eq('status', 'unpaid')
+    .select('amount, currency, due_date, issue_date, created_at, source');
+  if (error) throw new Error(`mark paid failed: ${error.message}`);
+  if (!data.length) return null;
+
+  const [inv] = data;
+  const actor = actorFor(profile, inv.source);
+  const amountUsd = toUsd(Number(inv.amount), inv.currency);
+  track('invoice_marked_paid', actor, {
+    days_to_paid: diffDays(inv.issue_date ?? dateInTz(new Date(inv.created_at), profile.timezone), paidOn),
+    days_late: Math.max(0, diffDays(inv.due_date, paidOn)),
+    reminders_sent_before_paid: sentBefore,
+    amount_usd_bucket: amountUsdBucket(amountUsd),
+    amount_usd: amountUsd,
+    nudge_helped: null,
+    answer_only: false,
+  });
+  if (!actor.is_demo) {
+    updatePerson(profile.id, {
+      add: {
+        paid_invoices_count: 1,
+        ...(sentBefore > 0 && amountUsd ? { total_recovered_usd: amountUsd } : {}),
+      },
+    });
+  }
+  return { cancelled };
+}
+
+/**
+ * "Did Nudge help you get paid?" – the answer feeds the outcome metric.
+ * @param {SupabaseClient} supabase user-scoped client
+ * @param {Profile} profile
+ * @param {{ invoiceId: string, helped: boolean }} input
+ */
+export async function answerNudgeHelped(supabase, profile, { invoiceId, helped }) {
+  const { data, error } = await supabase
+    .from('invoices')
+    .update({ nudge_helped: helped })
+    .eq('id', invoiceId)
+    .eq('status', 'paid')
+    .select('source');
+  if (error) throw new Error(`nudge_helped update failed: ${error.message}`);
+  if (data.length) {
+    track('invoice_marked_paid', actorFor(profile, data[0].source), {
+      answer_only: true,
+      nudge_helped: helped,
+    });
+  }
+}
+
+/**
+ * @typedef {{ ok: true, values: Record<string, string>, confidence: Record<string, number> }
+ *   | { ok: false, message: string }} ExtractResult
+ */
+
+/**
+ * F4a – reads an invoice PDF already uploaded to the user's private folder (path
+ * validated by the caller). Never throws: on any failure the user is told to type
+ * the details in instead.
+ * @param {SupabaseClient} supabase user-scoped client
+ * @param {Profile} profile
+ * @param {string} pdfPath
+ * @returns {Promise<ExtractResult>}
+ */
+export async function extractStoredInvoice(supabase, profile, pdfPath) {
+  // Downloaded with the user's own client, so storage RLS applies too.
+  const { data: file, error } = await supabase.storage.from('invoices').download(pdfPath);
+  if (error) {
+    console.error('[extractStoredInvoice] download', error.message);
+    return { ok: false, message: 'We couldn’t open that file. Please try again or type the details in.' };
+  }
+
+  const started = Date.now();
+  /** @param {Record<string, unknown>} props */
+  const report = (props) =>
+    track('invoice_extracted', actorFor(profile), { latency_ms: Date.now() - started, ...props });
+  try {
+    const result = await extractInvoice(new Uint8Array(await file.arrayBuffer()), profile.id);
+    if ('notInvoice' in result) {
+      report({ success: false, reason: 'not_invoice' });
+      return {
+        ok: false,
+        message: 'That doesn’t look like an invoice. You can type the details in instead.',
+      };
+    }
+    report({
+      success: true,
+      provider: result.provider,
+      fields_low_confidence_count: Object.values(result.confidence).filter((c) => c < LOW_CONFIDENCE).length,
+    });
+    return { ok: true, values: result.values, confidence: result.confidence };
+  } catch (e) {
+    const quota = e instanceof LlmError && e.status === 'quota';
+    report({ success: false, reason: quota ? 'daily_limit' : 'error' });
+    if (quota) {
+      return {
+        ok: false,
+        message:
+          'You’ve reached today’s limit for reading PDFs. Please type the details in (it takes 30 seconds).',
+      };
+    }
+    console.error('[extractStoredInvoice]', e instanceof Error ? e.message : e);
+    return { ok: false, message: 'We couldn’t read this PDF right now. Please type the details in.' };
+  }
 }

@@ -1,39 +1,38 @@
 import 'server-only';
 import { after } from 'next/server';
-import { publicEnv, serverEnv } from '@/lib/env';
+import { analyticsProvider, publicEnv } from '@/lib/env';
 import { APP_VERSION, cleanProps } from './shared';
+import * as mixpanel from './providers/mixpanel';
+import * as posthog from './providers/posthog';
 
 /**
- * Server-side Mixpanel, over its HTTP ingestion API (no SDK: one fetch, works in any
- * runtime). Calls are scheduled with `after()`, so tracking never slows a response
- * and never fails one: errors are logged and dropped. A no-op without MIXPANEL_TOKEN.
- *
- * `ip=0` stops Mixpanel geolocating our server's IP (it isn't the user's location).
+ * Server-side analytics. The provider (PostHog or Mixpanel) is picked by env
+ * (`analyticsProvider()`); callers never know which. Calls are scheduled with
+ * `after()`, so tracking never slows a response and never fails one: errors are
+ * logged and dropped. A no-op when no provider is configured.
  */
 
-/** @typedef {{ id: string, is_demo?: boolean }} Actor */
+/** @typedef {{ id: string, is_demo?: boolean, is_synthetic?: boolean }} Actor */
 
-const TIMEOUT_MS = 5000;
+const PROVIDERS = { posthog, mixpanel };
 
 /**
- * @param {'track' | 'engage'} endpoint
- * @param {object[]} payload
+ * The analytics identity of a profile. Sample invoices count as demo; SYNTHETIC test
+ * accounts (scripts/cohort) are tagged so reports can show or exclude them.
+ * @param {{ id: string, is_demo?: boolean, is_synthetic?: boolean }} profile
+ * @param {string} [source] invoice source, when the event is about one invoice
+ * @returns {Actor}
  */
-async function send(endpoint, payload) {
-  const { MIXPANEL_TOKEN: token, MIXPANEL_API_HOST: host } = serverEnv();
-  if (!token) return;
-  try {
-    const res = await fetch(`${host}/${endpoint}?ip=0&verbose=1`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok || body?.status !== 1) console.error(`[analytics] ${endpoint}`, res.status, body?.error);
-  } catch (e) {
-    console.error(`[analytics] ${endpoint}`, e instanceof Error ? e.message : e);
-  }
+export const actorFor = (profile, source) => ({
+  id: profile.id,
+  is_demo: Boolean(profile.is_demo || source === 'demo'),
+  is_synthetic: Boolean(profile.is_synthetic),
+});
+
+/** The configured provider module, or null. */
+function provider() {
+  const name = analyticsProvider();
+  return name ? PROVIDERS[name] : null;
 }
 
 /**
@@ -55,52 +54,50 @@ function later(task) {
  * @param {Record<string, unknown>} [props]
  */
 export function track(event, actor, props = {}) {
-  const token = serverEnv().MIXPANEL_TOKEN;
-  if (!token) return;
+  const p = provider();
+  if (!p) return;
   const time = Date.now();
   later(() =>
-    send('track', [
-      {
-        event,
-        properties: {
-          ...cleanProps(props),
-          token,
-          distinct_id: actor.id,
-          time,
-          $insert_id: crypto.randomUUID().replaceAll('-', ''),
-          app_version: APP_VERSION,
-          environment: publicEnv.NEXT_PUBLIC_APP_ENV,
-          is_demo: Boolean(actor.is_demo || props.is_demo),
-          origin: 'server',
-        },
+    p.capture({
+      event,
+      distinctId: actor.id,
+      time,
+      insertId: crypto.randomUUID(),
+      properties: {
+        ...cleanProps(props),
+        app_version: APP_VERSION,
+        environment: publicEnv.NEXT_PUBLIC_APP_ENV,
+        is_demo: Boolean(actor.is_demo || props.is_demo),
+        is_synthetic: Boolean(actor.is_synthetic),
+        origin: 'server',
       },
-    ]),
+    }),
   );
 }
 
 /**
- * Updates people properties: `set` overwrites, `add` increments numbers.
+ * Updates person properties: `set` overwrites, `setOnce` keeps the first value,
+ * `add` increments numbers (Mixpanel only; PostHog derives counts from events).
  * @param {string} userId
- * @param {{ set?: Record<string, unknown>, setOnce?: Record<string, unknown>, add?: Record<string, number> }} ops
+ * @param {import('./providers/types').PersonOps} ops
  */
 export function updatePerson(userId, { set, setOnce, add }) {
-  const token = serverEnv().MIXPANEL_TOKEN;
-  if (!token) return;
-  const base = { $token: token, $distinct_id: userId, $ip: '0' };
-  const payload = [
-    set && { ...base, $set: cleanProps(set) },
-    setOnce && { ...base, $set_once: cleanProps(setOnce) },
-    add && { ...base, $add: add },
-  ].filter(Boolean);
-  if (payload.length) later(() => send('engage', /** @type {object[]} */ (payload)));
+  const p = provider();
+  if (!p) return;
+  later(() =>
+    p.setPerson(userId, {
+      set: set && cleanProps(set),
+      setOnce: setOnce && cleanProps(setOnce),
+      add,
+    }),
+  );
 }
 
 /**
- * Deletes the user's people profile (account deletion).
+ * Deletes the user's analytics person (account deletion).
  * @param {string} userId
  */
 export function deletePerson(userId) {
-  const token = serverEnv().MIXPANEL_TOKEN;
-  if (!token) return;
-  later(() => send('engage', [{ $token: token, $distinct_id: userId, $delete: '', $ignore_alias: true }]));
+  const p = provider();
+  if (p) later(() => p.deletePerson(userId));
 }

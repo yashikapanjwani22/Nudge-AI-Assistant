@@ -1,10 +1,24 @@
-# Mixpanel tracking plan
+# Tracking plan
 
-**Libraries:** `mixpanel-browser` (client, lazy-loaded, sent through the first-party `/mp` rewrite so ad blockers don't drop it) and Mixpanel's HTTP ingestion API on the server (one `fetch`, run with `after()` so it never slows or fails a response). Both live in `src/lib/analytics/`; `shared.js` holds bucketing and a PII filter that drops any email/name/invoice-number/subject/body property.
-**Identity:** `identify(user.id)` after login. `reset()` on logout.
-**Super properties:** `app_version`, `environment` (`development` | `preview` | `production`), `is_demo`, `origin` (`server` | `web`). Geolocation is off (`ip=0`) on both sides.
-**Privacy:** never send emails, client names, invoice numbers or invoice contents. Amounts go only as `amount_usd_bucket`: `"<100" | "100-500" | "500-2k" | "2k+"`. Non-USD amounts are converted with a static rate table (approximate, which is fine for bucketing).
-**Demo exclusion:** every event from demo accounts, and every event about a sample (DEMO DATA) invoice, has `is_demo=true`. All production reports filter `is_demo = false`.
+**Provider (2026-12-08): PostHog**, while the Mixpanel account waits for approval. The events, properties and metrics below are the same for both; only the tool changes. `NEXT_PUBLIC_ANALYTICS_PROVIDER` picks it (`posthog` | `mixpanel` | `none`).
+
+**Libraries:** `src/lib/analytics/` exposes one API (`track`, `updatePerson`, `deletePerson` on the server; `identify`, `track`, `reset` in the browser) over two providers:
+
+- **PostHog:** `posthog-js` in the browser, lazy-loaded through the first-party `/ingest` rewrite. Autocapture, pageviews, session recording, surveys and flags are off. The capture API (`/batch/`) on the server.
+- **Mixpanel:** `mixpanel-browser` through `/mp`, plus the HTTP ingestion API.
+
+Server calls run with `after()`, so they never slow or fail a response. `shared.js` holds bucketing and a PII filter that drops any email/name/invoice-number/subject/body property.
+
+**Differences:**
+
+- PostHog has no person-property increment, so `invoices_count`, `paid_invoices_count` and `total_recovered_usd` are Mixpanel-only. No metric below depends on them.
+- Deleting a PostHog person needs `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID`.
+  **Identity:** `identify(user.id)` after login. `reset()` on logout.
+  **Super properties:** `app_version`, `environment` (`development` | `preview` | `production`), `is_demo`, `is_synthetic`, `origin` (`server` | `web`). Geolocation is off on both sides (`$geoip_disable` in PostHog, `ip=0` in Mixpanel).
+  **Privacy:** never send emails, client names, invoice numbers or invoice contents. Amounts go only as `amount_usd_bucket`: `"<100" | "100-500" | "500-2k" | "2k+"`. Non-USD amounts are converted with a static rate table (approximate, which is fine for bucketing).
+  **Demo exclusion:** every event from demo accounts, and every event about a sample (DEMO DATA) invoice, has `is_demo=true`. All production reports filter `is_demo = false`.
+
+**Synthetic cohort (Stage 10):** the 30 SYNTHETIC test accounts from `scripts/cohort` are **not** demo. Their events and people profiles carry `is_synthetic = true` (plus people property `persona`), so they can be analysed on their own (`is_synthetic` is true) and excluded from real-user reports (`is_synthetic` is false).
 
 ## Events
 
@@ -34,7 +48,7 @@ These are updated server-side with `people.set` / `people.increment` when the re
 
 ## Metric definitions
 
-| Metric         | Mixpanel definition                                                                                                                                                                                           |
+| Metric         | Definition                                                                                                                                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **North Star** | Insights → `invoice_marked_paid` where `reminders_sent_before_paid ≥ 1` → **sum of `amount_usd`** (server also sends exact `amount_usd` as a number for this event only, rounded to the dollar) → weekly      |
 | Activation     | Funnel: `sign_up_completed` → `invoice_added` → `reminder_draft_generated`, conversion window 24h                                                                                                             |
@@ -43,10 +57,23 @@ These are updated server-side with `people.set` / `people.increment` when the re
 | Retention      | Retention report: first event `reminder_draft_generated`, return event `invoice_added`, weeks 2–4                                                                                                             |
 | Guardrails     | `reminder_sent` vs failed sends (`reminder_send_failed` is logged server-side in `reminders.error` and reported via a SQL view); paid-invoice sends (SQL check = 0); average `rating` on `feedback_submitted` |
 
-## Building the board "Nudge – PM Dashboard"
+## Building the dashboard "Nudge – PM Dashboard" in PostHog
+
+1. PostHog → **Dashboards** → **New dashboard** → blank → name it **Nudge – PM Dashboard**.
+2. Dashboard filters: `is_demo` = false, `is_synthetic` = false, `environment` = production. Duplicate it as **Nudge – SYNTHETIC rehearsal** with `is_synthetic` = true (and no environment filter).
+3. **Activation funnel:** New insight → Funnels → `sign_up_completed` → `invoice_added` → `reminder_draft_generated` → conversion window 1 day → Save to dashboard. Add a second funnel `invoice_added` → `reminder_sent` (the Stage 10 send-now metric), broken down by person property `persona` on the rehearsal dashboard.
+4. **Retention:** Retention → start `reminder_draft_generated`, return `invoice_added`, weekly.
+5. **North Star:** Trends → `invoice_marked_paid` → property value **sum** of `amount_usd`, filter `reminders_sent_before_paid` ≥ 1, weekly.
+6. **AI quality:** Trends → `reminder_sent` total, breakdown `edited`; and `reminder_approved` → **average** of `edit_distance_pct`.
+7. **Paths:** User paths starting at `sign_up_completed`.
+8. **Outcome:** Trends → `invoice_marked_paid` → average `days_late`.
+9. **Guardrail:** Trends → `feedback_submitted` → average `rating`.
+10. Check events arriving in **Activity** (live events) while clicking through the app.
+
+## Building the board in Mixpanel (when switching back)
 
 1. Mixpanel → **Boards** → **New board** → name it **Nudge – PM Dashboard**.
-2. Board filter (top): **`is_demo` is false** and **`environment` = production**.
+2. Board filter (top): **`is_demo` is false**, **`is_synthetic` is false** and **`environment` = production**. Duplicate the board with `is_synthetic` is true for the rehearsal view.
 3. **Activation funnel:** Add → Funnels → steps `sign_up_completed`, `invoice_added`, `reminder_draft_generated` → Conversion criteria: _within 1 day_ → Save to board.
 4. **Retention:** Add → Retention → _A_ = `reminder_draft_generated`, _B_ = `invoice_added` → weekly, 0–4 weeks → Save.
 5. **North Star trend:** Add → Insights → `invoice_marked_paid` → measure **Sum of `amount_usd`** → filter `reminders_sent_before_paid` ≥ 1 → line chart, weekly → Save.

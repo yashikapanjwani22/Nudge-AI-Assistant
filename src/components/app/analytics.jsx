@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { LogOutIcon } from 'lucide-react';
 import { identify, reset, track } from '@/lib/analytics/client';
 
@@ -10,9 +10,15 @@ import { identify, reset, track } from '@/lib/analytics/client';
  * @param {{ userId: string, isDemo: boolean, event?: string }} props
  */
 export function Analytics({ userId, isDemo, event }) {
+  // One event per mount: development (Strict Mode) runs effects twice, which double-counted.
+  const tracked = useRef(/** @type {string | null} */ (null));
   useEffect(() => {
     identify(userId, isDemo);
-    if (event) track(event);
+    const key = `${userId}:${event}`;
+    if (event && tracked.current !== key) {
+      tracked.current = key;
+      track(event);
+    }
   }, [userId, isDemo, event]);
   return null;
 }

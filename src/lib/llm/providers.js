@@ -1,5 +1,6 @@
 import 'server-only';
 import { serverEnv } from '@/lib/env';
+import { LlmError } from './retry';
 
 /**
  * Thin REST clients for the two LLM providers (no SDKs: smaller bundle, nothing to
@@ -10,16 +11,7 @@ import { serverEnv } from '@/lib/env';
  * @typedef {{ json: unknown, model: string, inputTokens?: number, outputTokens?: number }} JsonResponse
  */
 
-/** An LLM failure. `retryable` means another provider (or a later try) may succeed. */
-export class LlmError extends Error {
-  /** @param {string} message @param {{ retryable?: boolean, status?: number | 'timeout' | 'quota' }} [opts] */
-  constructor(message, { retryable = true, status } = {}) {
-    super(message);
-    this.name = 'LlmError';
-    this.retryable = retryable;
-    this.status = status;
-  }
-}
+export { LlmError };
 
 /** Network failure or our own timeout (status 'timeout': worth one retry on the same provider). */
 function requestError(provider, e) {

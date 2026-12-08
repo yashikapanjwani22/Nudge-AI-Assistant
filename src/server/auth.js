@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/server';
  * @property {string | null} current_invoice_tool
  * @property {string | null} onboarded_at
  * @property {boolean} is_demo
+ * @property {boolean} is_synthetic SYNTHETIC test account (scripts/cohort)
  */
 
 /**
